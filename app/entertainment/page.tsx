@@ -1,50 +1,108 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { supabase } from "../supabase";
 
-// For now, we are using "mock data" to make it look real.
-// In the future, we will get this from the database!
-const mockBooks = [
-  { id: 1, title: "Frankenstein", author: "Mary Shelley", movie: "1931 Film" },
-  { id: 2, title: "Dracula", author: "Bram Stoker", movie: "1992 Film" },
-  { id: 3, title: "The Jungle Book", author: "Rudyard Kipling", movie: "1967 Film" },
-  { id: 4, title: "Pride and Prejudice", author: "Jane Austen", movie: "2005 Film" },
-  { id: 5, title: "The Wizard of Oz", author: "L. Frank Baum", movie: "1939 Film" },
-  { id: 6, title: "Dune", author: "Frank Herbert", movie: "2021 Film" },
-];
+type MovieEntry = {
+  id: string;
+  title: string;
+  release_year: number | null;
+  description: string | null;
+  movie_book_links: {
+    relationship: string;
+    work_id: string;
+    work: { id: string; title: string } | null;
+  }[];
+};
+
+async function EntertainmentContent() {
+  const { data: movieRows, error: moviesError } = await supabase
+    .from("movies")
+    .select("id, title, release_year, description")
+    .order("title");
+  let movies: MovieEntry[] = [];
+  let error = moviesError;
+
+  if (!error && movieRows?.length) {
+    const { data: linkRows, error: linksError } = await supabase
+      .from("movie_book_links")
+      .select("movie_id, work_id, relationship")
+      .in("movie_id", movieRows.map((movie) => movie.id));
+    error = linksError;
+    if (!error) {
+      const workIds = [...new Set((linkRows ?? []).map((link) => link.work_id))];
+      const { data: workRows, error: worksError } = workIds.length
+        ? await supabase.from("works").select("id, title").in("id", workIds)
+        : { data: [], error: null };
+      error = worksError;
+      if (!error) {
+        const workById = new Map((workRows ?? []).map((work) => [work.id, work]));
+        const linksByMovie = new Map<string, MovieEntry["movie_book_links"]>();
+        for (const link of linkRows ?? []) {
+          const movieLinks = linksByMovie.get(link.movie_id) ?? [];
+          movieLinks.push({
+            relationship: link.relationship,
+            work_id: link.work_id,
+            work: workById.get(link.work_id) ?? null,
+          });
+          linksByMovie.set(link.movie_id, movieLinks);
+        }
+        movies = movieRows.map((movie) => ({
+          ...movie,
+          movie_book_links: linksByMovie.get(movie.id) ?? [],
+        }));
+      }
+    }
+  }
+
+  return (
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-8 sm:px-8">
+      <div className="mb-10">
+        <h1 className="mb-2 text-4xl font-bold">Movies and their books</h1>
+        <p className="text-lg text-gray-600">Explore movies and open the published books linked to them.</p>
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">Error loading movies: {error.message}</p>
+      ) : movies?.length ? (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
+          {(movies as MovieEntry[]).map((movie) => {
+            const linkedBooks = movie.movie_book_links.flatMap((link) =>
+              link.work ? [{ relationship: link.relationship, work: link.work }] : []);
+            return (
+              <article key={movie.id} className="flex flex-col rounded-xl border bg-white p-5 shadow-sm">
+                <h2 className="text-xl font-bold">{movie.title}</h2>
+                {movie.release_year && <p className="mt-1 text-sm text-gray-500">{movie.release_year}</p>}
+                {movie.description && <p className="mt-3 line-clamp-3 text-sm text-gray-600">{movie.description}</p>}
+                <Link href={`/movies/${movie.id}`} className="mt-4 font-semibold text-blue-700 hover:underline">
+                  Movie details
+                </Link>
+                {linkedBooks.length ? (
+                  <ul className="mt-4 space-y-2 border-t pt-4">
+                    {linkedBooks.map((link) => (
+                      <li key={`${link.work.id}-${link.relationship}`}>
+                        <Link href={`/works/${link.work.id}`} className="text-sm font-medium text-green-700 hover:underline">
+                          Read: {link.work.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-4 border-t pt-4 text-sm text-gray-500">No published book linked yet.</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="rounded-xl bg-white p-5 text-gray-600">No movies have been added to the catalog yet.</p>
+      )}
+    </main>
+  );
+}
 
 export default function EntertainmentPage() {
   return (
-    <main className="p-8 max-w-6xl mx-auto">
-      <div className="mb-10">
-        <h1 className="text-4xl font-bold mb-2">Entertainment</h1>
-        <p className="text-gray-600 text-lg">Read the book instead of watching the movie.</p>
-      </div>
-
-      {/* The Book Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-        {mockBooks.map((book) => (
-          <div key={book.id} className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition">
-            {/* Fake Cover Image */}
-            <div className="h-48 bg-blue-100 flex items-center justify-center text-blue-400 font-bold text-2xl">
-              {book.title}
-            </div>
-            
-            <div className="p-5">
-              <h2 className="text-xl font-bold mb-1">{book.title}</h2>
-              <p className="text-sm text-gray-500 mb-3">By {book.author}</p>
-              
-              <div className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded mb-4">
-                🎬 Inspired: {book.movie}
-              </div>
-              
-              <button className="w-full bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700 transition">
-                 <Link href={`/entertainment/${book.id}`} className="block text-center w-full bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700 transition">
-                    Read Book
-              </Link>
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </main>
+    <Suspense fallback={<main className="mx-auto min-h-screen max-w-6xl p-8">Loading movies...</main>}>
+      <EntertainmentContent />
+    </Suspense>
   );
 }
