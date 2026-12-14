@@ -4,7 +4,7 @@ export default function UploadAgreementPage() {
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-8">
       <h1 className="text-3xl font-bold">ReadIt Upload Agreement</h1>
-      <p className="mt-2 text-sm text-slate-500">Version readit-upload-v1</p>
+      <p className="mt-2 text-sm text-slate-500">Version readit-upload-v2</p>
       <div className="mt-6 space-y-4 leading-7 text-slate-700">
         <p>
           Only submit a book that you created or are authorized to distribute. You
@@ -12,8 +12,9 @@ export default function UploadAgreementPage() {
         </p>
         <p>
           By submitting a book, you give ReadIt permission to store it privately
-          while it is reviewed and, if approved, to display and provide it for
-          reading on ReadIt. Approval is not automatic. A moderator may reject a
+          while it is quarantined and reviewed and, if it passes a trusted
+          malware scan and is approved, to display and provide it for reading on
+          ReadIt. Approval is not automatic. A moderator may reject a
           submission, and a rejected book will not be published.
         </p>
         <p>

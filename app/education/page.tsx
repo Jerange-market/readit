@@ -1,4 +1,5 @@
-import Link from "next/link";
+import DemoBookGrid from "../components/DemoBookGrid";
+import { demoBooks } from "../demoBooks";
 
 const subjects = [
   { id: "physics", name: "Physics", icon: "⚛️" },
@@ -9,6 +10,10 @@ const subjects = [
 ];
 
 export default function EducationPage() {
+  const sampleBooks = process.env.NODE_ENV === "development"
+    ? demoBooks.filter((book) => book.section === "education")
+    : [];
+
   return (
     <main className="p-8 max-w-6xl mx-auto">
       <div className="mb-10">
@@ -24,6 +29,7 @@ export default function EducationPage() {
           </div>
         ))}
       </div>
+      <DemoBookGrid title="Sample education books" books={sampleBooks} />
     </main>
   );
 }

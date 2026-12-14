@@ -17,6 +17,14 @@ type AuthorResult = {
   books: CatalogBook[];
 };
 
+type AccountResult = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  bio: string | null;
+  avatar_url: string | null;
+};
+
 const sectionLabels: Record<string, string> = {
   novels: "Novels",
   education: "Education",
@@ -51,6 +59,7 @@ export default function SearchPage() {
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [catalog, setCatalog] = useState<CatalogBook[]>([]);
+  const [accounts, setAccounts] = useState<AccountResult[]>([]);
   const [usingDemo, setUsingDemo] = useState(false);
   const [selectedSection, setSelectedSection] = useState("all");
   const [selectedAuthor, setSelectedAuthor] = useState("all");
@@ -127,11 +136,13 @@ export default function SearchPage() {
     setSelectedAuthor("all");
 
     if (!normalized) {
+      setAccounts([]);
       setLoading(true);
       await loadCatalog();
       return;
     }
     if (normalized.length < 2) {
+      setAccounts([]);
       setError("Enter at least 2 characters to search.");
       return;
     }
@@ -148,13 +159,38 @@ export default function SearchPage() {
       .select("id, title, author_display, description, cover_url, rating_avg, rating_count, like_count, tts_allowed, section")
       .eq("status", "published").eq("visibility", "published")
       .ilike("author_display", pattern).order("title").limit(50);
-    const [titleResult, authorResult] = await Promise.all([titleSearch, authorSearch]);
+    const accountSearch = searchTab === "authors"
+      ? (async () => {
+          const usernameTerm = normalized.toLowerCase().replace(/[^a-z0-9_]/g, "");
+          const usernameSearch = usernameTerm.length >= 2
+            ? supabase.from("profiles").select("user_id, username, display_name, bio, avatar_url")
+                .eq("is_private", false).ilike("username", `%${usernameTerm}%`).limit(25)
+            : Promise.resolve({ data: [] as AccountResult[], error: null });
+          const displayNameSearch = supabase.from("profiles")
+            .select("user_id, username, display_name, bio, avatar_url")
+            .eq("is_private", false).ilike("display_name", pattern).limit(25);
+          const [usernameResult, displayNameResult] = await Promise.all([usernameSearch, displayNameSearch]);
+          const profilesById = new Map<string, AccountResult>();
+          for (const profile of [...(usernameResult.data ?? []), ...(displayNameResult.data ?? [])] as AccountResult[]) {
+            profilesById.set(profile.user_id, profile);
+          }
+          return {
+            data: [...profilesById.values()],
+            error: usernameResult.error || displayNameResult.error,
+          };
+        })()
+      : Promise.resolve({ data: [] as AccountResult[], error: null });
+    const [titleResult, authorResult, accountResult] = await Promise.all([titleSearch, authorSearch, accountSearch]);
     setLoading(false);
 
-    if (titleResult.error || authorResult.error) {
-      const message = titleResult.error?.message ?? authorResult.error?.message ?? "Could not search books.";
+    if (titleResult.error || authorResult.error || accountResult.error) {
+      const message = titleResult.error?.message
+        ?? authorResult.error?.message
+        ?? accountResult.error?.message
+        ?? "Could not search books or profiles.";
       setError(message);
       installBooks([], normalized);
+      setAccounts([]);
       return;
     }
 
@@ -163,6 +199,7 @@ export default function SearchPage() {
       resultsById.set(book.id, book as CatalogBook);
     }
     installBooks([...resultsById.values()], normalized);
+    setAccounts(accountResult.data);
   };
 
   const submitSearch = async (event: FormEvent<HTMLFormElement>) => {
@@ -186,7 +223,8 @@ export default function SearchPage() {
       author.books.push(book);
       byName.set(key, author);
     }
-    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return [...byName.values()].sort((a, b) =>
+      b.books.length - a.books.length || a.name.localeCompare(b.name));
   }, [catalog]);
 
   const sections = useMemo(() => [...new Set(catalog.map((book) => book.section).filter((value): value is string => Boolean(value)))], [catalog]);
@@ -252,7 +290,7 @@ export default function SearchPage() {
                 id="catalog-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={tab === "books" ? "Search books by title or author" : "Search authors"}
+                placeholder={tab === "books" ? "Search books by title or author" : "Search authors or usernames"}
                 className="min-w-0 flex-1 rounded-l-xl px-4 py-3.5 text-slate-900 outline-none sm:px-5"
               />
               <button
@@ -405,43 +443,105 @@ export default function SearchPage() {
             </section>
           </div>
         ) : (
-          <section aria-labelledby="authors-heading" className="mx-auto max-w-5xl">
-            <div className="mb-4 text-center">
-              <h2 id="authors-heading" className="text-2xl font-bold text-slate-900">Authors</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {loading ? "Loading authors..." : `${authors.length} author${authors.length === 1 ? "" : "s"}`}
-              </p>
-            </div>
-            {loading ? (
-              <p role="status" className="rounded-xl bg-white p-8 text-center text-slate-500">Loading authors...</p>
-            ) : authors.length === 0 ? (
-              <p className="rounded-xl bg-white p-8 text-center text-slate-600">No authors found.</p>
-            ) : (
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {authors.map((author) => (
-                  <li key={author.name} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-                    <h3 className="text-lg font-bold text-slate-900">{author.name}</h3>
-                    <p className="mt-1 text-sm text-slate-500">{author.books.length} book{author.books.length === 1 ? "" : "s"}</p>
-                    <ul className="mt-3 space-y-2 border-t border-stone-100 pt-3">
-                      {author.books.slice(0, 4).map((book) => (
-                        <li key={book.id}>
-                          {book.demo ? (
-                            <span className="text-sm text-slate-700">{book.title}</span>
-                          ) : (
-                            <Link href={`/works/${book.id}`} className="text-sm text-blue-700 hover:underline">{book.title}</Link>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                    <button type="button" onClick={() => showBooks(author.name)}
-                      className="mt-4 text-sm font-semibold text-blue-700 hover:underline">
-                      Browse books by author
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <div className="mx-auto max-w-5xl space-y-10">
+            <section aria-labelledby="authors-heading">
+              <div className="mb-4 text-center">
+                <h2 id="authors-heading" className="text-2xl font-bold text-slate-900">Book authors</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {loading ? "Loading authors..." : `${authors.length} author${authors.length === 1 ? "" : "s"}`}
+                  {appliedQuery && ` matching “${appliedQuery}”`}
+                </p>
+              </div>
+              {loading ? (
+                <p role="status" className="rounded-xl bg-white p-8 text-center text-slate-500">Loading authors...</p>
+              ) : authors.length === 0 ? (
+                <p className="rounded-xl bg-white p-8 text-center text-slate-600">No book authors found.</p>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {authors.map((author) => (
+                    <li key={author.name} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
+                      <h3 className="text-lg font-bold text-slate-900">{author.name}</h3>
+                      <p className="mt-1 text-sm text-slate-500">{author.books.length} book{author.books.length === 1 ? "" : "s"}</p>
+                      <ul className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+                        {author.books.slice(0, 4).map((book) => (
+                          <li key={book.id}>
+                            {book.demo ? (
+                              <span className="text-sm text-slate-700">{book.title}</span>
+                            ) : (
+                              <Link href={`/works/${book.id}`} className="text-sm text-blue-700 hover:underline">{book.title}</Link>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <button type="button" onClick={() => showBooks(author.name)}
+                        className="mt-4 text-sm font-semibold text-blue-700 hover:underline">
+                        Browse books by author
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section aria-labelledby="profiles-heading">
+              <div className="mb-4 text-center">
+                <h2 id="profiles-heading" className="text-2xl font-bold text-slate-900">ReadIt accounts</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Search by username or display name to find readers and authors.
+                </p>
+              </div>
+              {loading ? (
+                <p role="status" className="rounded-xl bg-white p-8 text-center text-slate-500">Searching public profiles...</p>
+              ) : !appliedQuery ? (
+                <p className="rounded-xl bg-white p-8 text-center text-slate-600">
+                  Enter a username or display name above to find a public profile.
+                </p>
+              ) : accounts.length === 0 ? (
+                <p className="rounded-xl bg-white p-8 text-center text-slate-600">
+                  No public profiles found for “{appliedQuery}”.
+                </p>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {accounts.map((account) => {
+                    const name = account.display_name?.trim() || account.username;
+                    return (
+                      <li key={account.user_id} className="flex flex-col rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
+                        <div className="flex items-center gap-3">
+                          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 font-bold text-orange-800">
+                            <span>{name.charAt(0).toUpperCase() || "?"}</span>
+                            {account.avatar_url && (
+                              <Image
+                                src={account.avatar_url}
+                                alt=""
+                                fill
+                                unoptimized
+                                sizes="48px"
+                                className="object-cover"
+                                onError={(event) => {
+                                  event.currentTarget.style.display = "none";
+                                }}
+                              />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="truncate font-bold text-slate-900">{name}</h3>
+                            <p className="truncate text-sm text-slate-500">@{account.username}</p>
+                          </div>
+                        </div>
+                        {account.bio && <p className="mt-3 line-clamp-2 text-sm text-slate-600">{account.bio}</p>}
+                        <Link
+                          href={`/u/${encodeURIComponent(account.username)}`}
+                          className="mt-4 rounded-lg bg-blue-700 px-3 py-2 text-center text-sm font-semibold text-white transition hover:bg-blue-800"
+                        >
+                          View profile and follow
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
         )}
       </div>
     </main>

@@ -1,0 +1,165 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { supabase } from "../supabase";
+
+type FollowListProfile = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
+type FollowListProps = {
+  username: string;
+  type: "followers" | "following";
+};
+
+export default function ProfileFollowList({ username, type }: FollowListProps) {
+  const [owner, setOwner] = useState<{ username: string; display_name: string | null } | null>(null);
+  const [people, setPeople] = useState<FollowListProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    const loadFollowList = async () => {
+      setLoading(true);
+      setError("");
+
+      const { data: ownerData, error: ownerError } = await supabase
+        .from("profiles").select("user_id, username, display_name")
+        .eq("username", username).maybeSingle();
+      if (!active) return;
+      if (ownerError) {
+        setError(ownerError.message);
+        setLoading(false);
+        return;
+      }
+      if (!ownerData) {
+        setError("This profile is unavailable.");
+        setLoading(false);
+        return;
+      }
+
+      setOwner({ username: ownerData.username, display_name: ownerData.display_name });
+      let userIds: string[];
+      if (type === "followers") {
+        const { data: edges, error: edgeError } = await supabase.from("follows")
+          .select("follower_id, created_at").eq("following_id", ownerData.user_id)
+          .order("created_at", { ascending: false });
+        if (!active) return;
+        if (edgeError) {
+          setError(edgeError.message);
+          setLoading(false);
+          return;
+        }
+        userIds = (edges ?? []).map((edge) => edge.follower_id);
+      } else {
+        const { data: edges, error: edgeError } = await supabase.from("follows")
+          .select("following_id, created_at").eq("follower_id", ownerData.user_id)
+          .order("created_at", { ascending: false });
+        if (!active) return;
+        if (edgeError) {
+          setError(edgeError.message);
+          setLoading(false);
+          return;
+        }
+        userIds = (edges ?? []).map((edge) => edge.following_id);
+      }
+
+      if (userIds.length === 0) {
+        setPeople([]);
+        setLoading(false);
+        return;
+      }
+
+      const { data: profileData, error: peopleError } = await supabase
+        .from("profiles").select("user_id, username, display_name, avatar_url")
+        .in("user_id", userIds);
+      if (!active) return;
+      if (peopleError) {
+        setError(peopleError.message);
+        setLoading(false);
+        return;
+      }
+
+      const profilesById = new Map((profileData ?? []).map((person) => [person.user_id, person as FollowListProfile]));
+      setPeople(userIds.flatMap((id) => {
+        const person = profilesById.get(id);
+        return person ? [person] : [];
+      }));
+      setLoading(false);
+    };
+
+    void loadFollowList();
+    return () => {
+      active = false;
+    };
+  }, [type, username]);
+
+  const profileName = owner?.display_name?.trim() || owner?.username || "Reader";
+  const title = type === "followers" ? "Followers" : "Following";
+
+  return (
+    <main className="min-h-screen bg-[#fffaf4] px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-3xl">
+        <Link href={`/u/${encodeURIComponent(username)}`} className="text-sm font-semibold text-orange-700 hover:underline">
+          ← Back to @{owner?.username || username}
+        </Link>
+        <section className="mt-5 rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-7">
+          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
+          <p className="mt-1 text-sm text-slate-500">{profileName}&apos;s {title.toLowerCase()}</p>
+
+          {loading ? (
+            <p role="status" className="py-10 text-center text-slate-500">Loading {title.toLowerCase()}...</p>
+          ) : error ? (
+            <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
+          ) : people.length === 0 ? (
+            <p className="mt-5 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-600">
+              No public accounts to show here yet.
+            </p>
+          ) : (
+            <ul className="mt-5 divide-y divide-slate-100">
+              {people.map((person) => {
+                const name = person.display_name?.trim() || person.username;
+                return (
+                  <li key={person.user_id} className="flex items-center justify-between gap-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 font-bold text-orange-800">
+                        <span>{name.charAt(0).toUpperCase() || "?"}</span>
+                        {person.avatar_url && (
+                          <Image
+                            src={person.avatar_url}
+                            alt=""
+                            fill
+                            unoptimized
+                            sizes="44px"
+                            className="object-cover"
+                            onError={(event) => {
+                              event.currentTarget.style.display = "none";
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900">{name}</p>
+                        <p className="truncate text-sm text-slate-500">@{person.username}</p>
+                      </div>
+                    </div>
+                    <Link href={`/u/${encodeURIComponent(person.username)}`} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                      View profile
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

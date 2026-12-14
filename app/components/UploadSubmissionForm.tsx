@@ -9,12 +9,21 @@ type OwnUpload = {
   id: string;
   title: string;
   status: "pending" | "approved" | "rejected";
+  scan_status: "quarantined" | "clean" | "malicious";
   reviewer_note: string | null;
   resulting_work_id: string | null;
   created_at: string;
 };
 
-const agreementVersion = "readit-upload-v1";
+const agreementVersion = "readit-upload-v2";
+const formatByExtension = {
+  txt: { format: "txt", mimeType: "text/plain" },
+  pdf: { format: "pdf", mimeType: "application/pdf" },
+  docx: {
+    format: "docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  },
+} as const;
 
 export default function UploadSubmissionForm() {
   const [userId, setUserId] = useState<string | null>(null);
@@ -38,7 +47,7 @@ export default function UploadSubmissionForm() {
   const loadUploads = async (id: string) => {
     const { data, error: uploadsError } = await supabase
       .from("uploads")
-      .select("id, title, status, reviewer_note, resulting_work_id, created_at")
+      .select("id, title, status, scan_status, reviewer_note, resulting_work_id, created_at")
       .eq("user_id", id)
       .order("created_at", { ascending: false });
     if (uploadsError) {
@@ -86,12 +95,36 @@ export default function UploadSubmissionForm() {
       setError("Enter a book title and rights holder.");
       return;
     }
-    if (!file || !file.name.toLowerCase().endsWith(".txt")) {
-      setError("Choose a plain-text .txt file.");
+    const extension = file?.name.toLowerCase().split(".").pop() as keyof typeof formatByExtension | undefined;
+    const fileFormat = extension ? formatByExtension[extension] : undefined;
+    if (!file || !fileFormat) {
+      setError("Choose a .txt, .pdf, or .docx book file.");
       return;
     }
     if (file.size === 0 || file.size > 1024 * 1024) {
-      setError("The text file must be between 1 byte and 1 MB.");
+      setError("The book file must be between 1 byte and 1 MB.");
+      return;
+    }
+    if (file.type && file.type !== fileFormat.mimeType && file.type !== "application/octet-stream") {
+      setError("The file extension and file type do not match.");
+      return;
+    }
+    const header = new Uint8Array(await file.slice(0, extension === "txt" ? file.size : 1024).arrayBuffer());
+    if (extension === "txt") {
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(header);
+        if (text.includes("\0")) throw new Error("Binary text file");
+      } catch {
+        setError("The .txt file must contain valid UTF-8 text.");
+        return;
+      }
+    } else if (extension === "pdf" && !new TextDecoder().decode(header).includes("%PDF-")) {
+      setError("The PDF signature is missing or invalid.");
+      return;
+    } else if (extension === "docx" && !(
+      header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04
+    )) {
+      setError("The DOCX file is not a valid Office document.");
       return;
     }
     if (coverFile && (
@@ -108,10 +141,10 @@ export default function UploadSubmissionForm() {
     }
 
     setSubmitting(true);
-    const filePath = `${userId}/${crypto.randomUUID()}.txt`;
+    const uploadPath = `${userId}/${crypto.randomUUID()}.${extension}`;
     const { error: storageError } = await supabase.storage
       .from("book-uploads")
-      .upload(filePath, file, { contentType: "text/plain", upsert: false });
+      .upload(uploadPath, file, { contentType: fileFormat.mimeType, upsert: false });
 
     if (storageError) {
       setSubmitting(false);
@@ -131,7 +164,7 @@ export default function UploadSubmissionForm() {
         .from("book-covers-pending")
         .upload(coverPath, coverFile, { contentType: coverFile.type, upsert: false });
       if (coverStorageError) {
-        const { error: cleanupError } = await supabase.storage.from("book-uploads").remove([filePath]);
+        const { error: cleanupError } = await supabase.storage.from("book-uploads").remove([uploadPath]);
         setSubmitting(false);
         setError(cleanupError
           ? `${coverStorageError.message}; uploaded book cleanup failed: ${cleanupError.message}`
@@ -148,19 +181,19 @@ export default function UploadSubmissionForm() {
         author_display: author.trim() || null,
         description: description.trim() || null,
         rights_holder: rightsHolder.trim(),
-        file_path: filePath,
+        file_path: uploadPath,
         cover_path: coverPath,
         cover_mime_type: coverFile?.type ?? null,
-        file_format: "txt",
+        file_format: fileFormat.format,
         rights_confirmed: true,
         agreement_version: agreementVersion,
       })
-      .select("id, title, status, reviewer_note, resulting_work_id, created_at")
+      .select("id, title, status, scan_status, reviewer_note, resulting_work_id, created_at")
       .single();
 
     if (insertError) {
       const cleanupErrors: string[] = [];
-      const { error: textCleanupError } = await supabase.storage.from("book-uploads").remove([filePath]);
+      const { error: textCleanupError } = await supabase.storage.from("book-uploads").remove([uploadPath]);
       if (textCleanupError) cleanupErrors.push(textCleanupError.message);
       if (coverPath) {
         const { error: coverCleanupError } = await supabase.storage.from("book-covers-pending").remove([coverPath]);
@@ -185,7 +218,7 @@ export default function UploadSubmissionForm() {
     setFileInputKey((current) => current + 1);
     setCoverInputKey((current) => current + 1);
     setSubmitting(false);
-    setNotice("Your book was submitted for moderator review.");
+    setNotice("Your book was submitted and quarantined. It cannot be reviewed or published until an automated malware scanner is configured and clears the file.");
   };
 
   if (loading) {
@@ -252,10 +285,10 @@ export default function UploadSubmissionForm() {
           <span className="font-normal text-slate-500">Upload a JPG, PNG, or WebP cover image up to 3 MB.</span>
         </label>
         <label className="grid gap-1 text-sm font-semibold text-slate-800">
-          Plain-text book file
-          <input key={fileInputKey} type="file" accept=".txt,text/plain" required onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          Book file
+          <input key={fileInputKey} type="file" accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             className="rounded-lg border p-3 font-normal" />
-          <span className="font-normal text-slate-500">Only .txt files are supported in this version; maximum 1 MB.</span>
+          <span className="font-normal text-slate-500">TXT, PDF, or DOCX; maximum 1 MB. All submissions stay private in quarantine until a malware scanner clears them.</span>
         </label>
 
         <label className="flex items-start gap-2 text-sm text-slate-700">
@@ -276,7 +309,7 @@ export default function UploadSubmissionForm() {
         </button>
       </form>
 
-      <section className="mt-10">
+      <section id="submissions" className="mt-10 scroll-mt-24">
         <h2 className="mb-4 text-xl font-bold text-slate-900">My submissions</h2>
         {uploads.length === 0 && !error ? (
           <p className="rounded-xl bg-white p-4 text-slate-600">You haven’t submitted any books yet.</p>
@@ -291,9 +324,16 @@ export default function UploadSubmissionForm() {
                       : upload.status === "rejected" ? "bg-red-100 text-red-800"
                         : "bg-amber-100 text-amber-800"
                   }`}>
-                    {upload.status}
+                    {upload.status === "pending" && upload.scan_status === "quarantined"
+                      ? "quarantined"
+                      : upload.status}
                   </span>
                 </div>
+                {upload.scan_status === "quarantined" && upload.status === "pending" && (
+                  <p className="mt-2 text-sm text-amber-800">
+                    Waiting for an automated malware scanner. Moderators cannot preview or publish this file until it is cleared.
+                  </p>
+                )}
                 {upload.reviewer_note && <p className="mt-2 text-sm text-slate-700">Moderator note: {upload.reviewer_note}</p>}
                 {upload.resulting_work_id && (
                   <Link href={`/works/${upload.resulting_work_id}`} className="mt-2 inline-block text-sm font-semibold text-blue-700 hover:underline">

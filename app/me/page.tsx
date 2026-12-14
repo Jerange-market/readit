@@ -1,5 +1,5 @@
-import ProfileView from "../components/ProfileView";
+import MyLibraryDashboard from "../components/MyLibraryDashboard";
 
 export default function MePage() {
-  return <ProfileView ownProfile />;
+  return <MyLibraryDashboard />;
 }

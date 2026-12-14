@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 
 type Profile = {
@@ -141,11 +141,13 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const [progress, setProgress] = useState<ProgressWork[]>([]);
   const [counts, setCounts] = useState({ followers: 0, following: 0, works: 0 });
   const [isFollowing, setIsFollowing] = useState(false);
+  const [followUpdating, setFollowUpdating] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>("shelves");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const followRequestInFlight = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -274,16 +276,26 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       setError("Sign in and verify your email to follow readers.");
       return;
     }
+    if (followRequestInFlight.current) return;
+    followRequestInFlight.current = true;
+    setFollowUpdating(true);
     setError("");
-    const result = isFollowing
-      ? await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", profile.user_id)
-      : await supabase.from("follows").insert({ follower_id: viewerId, following_id: profile.user_id });
-    if (result.error) {
-      setError(result.error.message);
-      return;
+    try {
+      const result = isFollowing
+        ? await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", profile.user_id)
+        : await supabase.from("follows").insert({ follower_id: viewerId, following_id: profile.user_id });
+      if (result.error) {
+        setError(result.error.message);
+        return;
+      }
+      setIsFollowing(!isFollowing);
+      setCounts((current) => ({ ...current, followers: current.followers + (isFollowing ? -1 : 1) }));
+    } catch (followError) {
+      setError(followError instanceof Error ? followError.message : "Could not update follow status.");
+    } finally {
+      followRequestInFlight.current = false;
+      setFollowUpdating(false);
     }
-    setIsFollowing(!isFollowing);
-    setCounts((current) => ({ ...current, followers: current.followers + (isFollowing ? -1 : 1) }));
   };
 
   const toggleBlock = async () => {
@@ -365,12 +377,20 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
               <dt className="text-xs text-slate-500 sm:text-sm">Books</dt>
             </div>
             <div className="px-2">
-              <dd className="text-xl font-bold text-slate-900">{counts.followers}</dd>
-              <dt className="text-xs text-slate-500 sm:text-sm">Followers</dt>
+              <dd className="text-xl font-bold text-slate-900">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="hover:text-orange-700">{counts.followers}</Link>
+              </dd>
+              <dt className="text-xs text-slate-500 sm:text-sm">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="hover:text-orange-700">Followers</Link>
+              </dt>
             </div>
             <div className="px-2">
-              <dd className="text-xl font-bold text-slate-900">{counts.following}</dd>
-              <dt className="text-xs text-slate-500 sm:text-sm">Following</dt>
+              <dd className="text-xl font-bold text-slate-900">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="hover:text-orange-700">{counts.following}</Link>
+              </dd>
+              <dt className="text-xs text-slate-500 sm:text-sm">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="hover:text-orange-700">Following</Link>
+              </dt>
             </div>
           </dl>
         </div>
@@ -385,9 +405,9 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
           {!isOwnProfile && viewerId ? (
             <>
               {!isBlocked && (
-                <button onClick={toggleFollow} disabled={!verified}
+                <button onClick={toggleFollow} disabled={!verified || followUpdating}
                   className="rounded-lg bg-orange-600 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
-                  {isFollowing ? "Following" : "+ Follow"}
+                  {followUpdating ? "Updating..." : isFollowing ? "Following" : "+ Follow"}
                 </button>
               )}
               <button onClick={toggleBlock}

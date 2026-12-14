@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
+import DemoBookGrid from "../components/DemoBookGrid";
+import { demoBooks } from "../demoBooks";
 import { supabase } from "../supabase";
 
 type Novel = {
@@ -12,6 +14,9 @@ type Novel = {
 };
 
 async function NovelsContent() {
+  const sampleBooks = process.env.NODE_ENV === "development"
+    ? demoBooks.filter((book) => book.section === "novels")
+    : [];
   const { data: books, error } = await supabase
     .from("works")
     .select("id, title, author_display, description, cover_url")
@@ -59,6 +64,7 @@ async function NovelsContent() {
       ) : (
         <p className="rounded-xl bg-white p-5 text-gray-600">No published novels are available yet.</p>
       )}
+      <DemoBookGrid title="Sample novels" books={sampleBooks} />
     </main>
   );
 }

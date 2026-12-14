@@ -4,31 +4,66 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
+import { authRedirectUrl, friendlyAuthError } from "../authConfig";
 
 export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [unverifiedEmail, setUnverifiedEmail] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+    setNotice("");
+    setUnverifiedEmail(false);
     setLoading(true);
 
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: identifier.trim(),
-      password: password,
-    });
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: identifier.trim(),
+        password,
+      });
 
-    setLoading(false);
+      if (authError) {
+        const unverified = authError.message.toLowerCase().includes("email not confirmed");
+        setUnverifiedEmail(unverified);
+        setErrorMsg(unverified ? "Verify your email address before logging in." : friendlyAuthError(authError.message));
+      } else {
+        router.push("/");
+        router.refresh();
+      }
+    } catch (loginError) {
+      setErrorMsg(loginError instanceof Error ? loginError.message : "Could not log in. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    if (authError) {
-      setErrorMsg(authError.message);
-    } else {
-      router.push("/");
-      router.refresh(); 
+  const resendVerification = async () => {
+    if (!identifier.trim()) return;
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: identifier.trim(),
+        options: { emailRedirectTo: authRedirectUrl("/auth/callback?next=/me") },
+      });
+      if (error) {
+        setErrorMsg(friendlyAuthError(error.message));
+        return;
+      }
+      setNotice("If the account needs verification, a new link has been sent.");
+      setUnverifiedEmail(false);
+    } catch (resendError) {
+      setErrorMsg(resendError instanceof Error ? resendError.message : "Could not resend the verification email.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -46,31 +81,68 @@ export default function LoginPage() {
           {errorMsg && (
             <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm font-medium">
               {errorMsg}
+              {unverifiedEmail && (
+                <button type="button" onClick={() => void resendVerification()} disabled={loading}
+                  className="ml-1 font-semibold underline disabled:opacity-50">
+                  Resend verification email
+                </button>
+              )}
             </div>
           )}
+          {notice && <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
 
           <form onSubmit={handleLogin} className="flex flex-col gap-4">
             <div>
-              <input 
+              <input
                 type="email" 
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
+                autoComplete="email"
                 /* Added text-gray-900 and placeholder-gray-400 */
                 className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 placeholder="Email"
                 required 
               />
             </div>
-            
-            <div>
-              <input 
-                type="password" 
+
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                autoComplete="current-password"
+                className="w-full rounded-lg border p-3 pr-14 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Password"
-                required 
+                required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-4 text-gray-600 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {showPassword ? (
+                    <>
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="m3 3 18 18" />
+                      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                      <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.9" />
+                      <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.2-1.4" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            </div>
+            <div className="text-right">
+              <Link href="/forgot-password" className="text-sm font-semibold text-blue-600 hover:underline">
+                Forgot password?
+              </Link>
             </div>
 
             <button 
@@ -81,19 +153,6 @@ export default function LoginPage() {
               {loading ? "Logging in..." : "Log in →"}
             </button>
           </form>
-
-          <div className="mt-8">
-            <div className="relative flex items-center justify-center mb-6">
-              <div className="absolute border-t border-gray-200 w-full"></div>
-              <span className="bg-white px-4 text-sm text-gray-500 relative z-10">or continue with</span>
-            </div>
-
-            <div className="flex gap-4 justify-center">
-              <button className="flex items-center justify-center w-12 h-12 border rounded-full hover:bg-gray-50 transition shadow-sm">
-                <svg className="w-5 h-5" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-              </button>
-            </div>
-          </div>
 
           <p className="text-center text-gray-600 mt-8">
             Don&apos;t have an account? <Link href="/signup" className="text-blue-600 font-bold hover:underline">Sign up</Link>

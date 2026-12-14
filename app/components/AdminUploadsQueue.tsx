@@ -12,24 +12,27 @@ type UploadItem = {
   author_display: string | null;
   description: string | null;
   rights_holder: string;
-  file_path: string;
+  file_format: "txt" | "pdf" | "docx";
   cover_path: string | null;
   cover_mime_type: string | null;
   status: string;
+  scan_status: "quarantined" | "clean" | "malicious";
   created_at: string;
   agreement_version: string;
   rights_confirmed: boolean;
 };
 
-function splitIntoPages(text: string) {
-  return text.trim().match(/[\s\S]{1,20000}/gu)?.map((page) => page.trim()).filter(Boolean) ?? [];
-}
-
 export default function AdminUploadsQueue() {
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<{ id: string; text: string; coverUrl: string | null } | null>(null);
+  const [preview, setPreview] = useState<{
+    id: string;
+    text: string;
+    pages: string[];
+    warnings: string[];
+    coverUrl: string | null;
+  } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +41,7 @@ export default function AdminUploadsQueue() {
   const loadQueue = useCallback(async () => {
     const { data, error: queueError } = await supabase
       .from("uploads")
-      .select("id, user_id, title, author_display, description, rights_holder, file_path, cover_path, cover_mime_type, status, created_at, agreement_version, rights_confirmed")
+      .select("id, user_id, title, author_display, description, rights_holder, file_format, cover_path, cover_mime_type, status, scan_status, created_at, agreement_version, rights_confirmed")
       .eq("status", "pending")
       .order("created_at", { ascending: true });
     if (queueError) {
@@ -83,14 +86,52 @@ export default function AdminUploadsQueue() {
   }, [loadQueue]);
 
   const previewUpload = async (upload: UploadItem) => {
+    if (upload.scan_status !== "clean") {
+      setError("This file is quarantined and cannot be previewed until it passes a malware scan.");
+      return;
+    }
     setBusyId(upload.id);
     setError("");
-    const { data, error: downloadError } = await supabase.storage
-      .from("book-uploads")
-      .download(upload.file_path);
-    setBusyId(null);
-    if (downloadError) {
-      setError(downloadError.message);
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      setBusyId(null);
+      setError(sessionError?.message ?? "Sign in again before parsing this upload.");
+      return;
+    }
+    let parseResponse: Response;
+    try {
+      parseResponse = await fetch("/api/parse-upload", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ upload_id: upload.id }),
+      });
+    } catch (requestError) {
+      setBusyId(null);
+      setError(requestError instanceof Error ? requestError.message : "Could not contact the upload parser.");
+      return;
+    }
+
+    let parseResult: {
+      pages?: string[];
+      warnings?: string[];
+      error?: string;
+    };
+    try {
+      parseResult = await parseResponse.json() as typeof parseResult;
+    } catch {
+      setBusyId(null);
+      setError("The upload parser returned an invalid response.");
+      return;
+    }
+    if (!parseResult || typeof parseResult !== "object"
+      || !parseResponse.ok
+      || !Array.isArray(parseResult.pages)
+      || !parseResult.pages.every((page) => typeof page === "string")) {
+      setBusyId(null);
+      setError(parseResult.error ?? "Could not parse this uploaded file.");
       return;
     }
     let coverUrl: string | null = null;
@@ -99,38 +140,30 @@ export default function AdminUploadsQueue() {
         .from("book-covers-pending")
         .createSignedUrl(upload.cover_path, 300);
       if (coverError) {
+        setBusyId(null);
         setError(coverError.message);
         return;
       }
       coverUrl = signedCover.signedUrl;
     }
-    setPreview({ id: upload.id, text: await data.text(), coverUrl });
+    setPreview({
+      id: upload.id,
+      text: parseResult.pages.join("\n\n"),
+      pages: parseResult.pages,
+      warnings: parseResult.warnings ?? [],
+      coverUrl,
+    });
+    setBusyId(null);
   };
 
   const approveUpload = async (upload: UploadItem) => {
+    if (upload.scan_status !== "clean" || preview?.id !== upload.id) {
+      setError("This upload must pass a malware scan and be previewed before it can be approved.");
+      return;
+    }
     setBusyId(upload.id);
     setError("");
     setNotice("");
-    const { data: file, error: downloadError } = await supabase.storage
-      .from("book-uploads")
-      .download(upload.file_path);
-    if (downloadError) {
-      setBusyId(null);
-      setError(downloadError.message);
-      return;
-    }
-    const text = (await file.text()).replace(/^\uFEFF/, "").trim();
-    const pages = splitIntoPages(text);
-    if (pages.length === 0) {
-      setBusyId(null);
-      setError("This file is empty and cannot be approved.");
-      return;
-    }
-    if (pages.length > 500) {
-      setBusyId(null);
-      setError("This file is too large to convert into reader pages.");
-      return;
-    }
 
     let publicCoverUrl: string | null = null;
     let publicCoverPath: string | null = null;
@@ -160,7 +193,7 @@ export default function AdminUploadsQueue() {
 
     const { data: workId, error: approvalError } = await supabase.rpc("approve_book_upload", {
       p_upload_id: upload.id,
-      p_pages: pages,
+      p_pages: preview.pages,
       p_cover_url: publicCoverUrl,
     });
     setBusyId(null);
@@ -258,8 +291,13 @@ export default function AdminUploadsQueue() {
               </div>
               {upload.description && <p className="mt-3 whitespace-pre-wrap text-slate-700">{upload.description}</p>}
               <p className="mt-3 text-sm text-slate-600">
-                Rights confirmed: {upload.rights_confirmed ? "yes" : "no"} · Agreement: {upload.agreement_version}
+                Format: {upload.file_format.toUpperCase()} · Rights confirmed: {upload.rights_confirmed ? "yes" : "no"} · Agreement: {upload.agreement_version}
               </p>
+              {upload.scan_status !== "clean" && (
+                <p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Quarantined: this file has not passed a malware scan. The scanner is not configured, so preview and approval are disabled.
+                </p>
+              )}
 
               {preview?.id === upload.id && (
                 <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
@@ -276,18 +314,27 @@ export default function AdminUploadsQueue() {
                   <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-sm text-slate-800">
                     {preview.text}
                   </pre>
+                  {preview.warnings.length > 0 && (
+                    <p className="text-sm text-amber-800 sm:col-span-2">
+                      Parser notes: {preview.warnings.join(" ")}
+                    </p>
+                  )}
                 </div>
               )}
 
               <div className="mt-4 flex flex-wrap gap-3">
-                <button onClick={() => void previewUpload(upload)} disabled={busyId === upload.id}
+                <button onClick={() => void previewUpload(upload)} disabled={busyId === upload.id || upload.scan_status !== "clean"}
                   className="rounded-lg border px-4 py-2 font-semibold hover:bg-slate-50 disabled:opacity-50">
-                  {preview?.id === upload.id ? "Reload preview" : "Preview text"}
+                  {upload.scan_status !== "clean"
+                    ? "Waiting for malware scan"
+                    : preview?.id === upload.id
+                      ? "Reload preview"
+                      : "Preview extracted text"}
                 </button>
                 <button onClick={() => void approveUpload(upload)}
-                  disabled={busyId === upload.id || !upload.rights_confirmed || preview?.id !== upload.id}
+                  disabled={busyId === upload.id || !upload.rights_confirmed || upload.scan_status !== "clean" || preview?.id !== upload.id}
                   className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
-                  {busyId === upload.id ? "Working..." : preview?.id === upload.id ? "Approve and publish" : "Preview before approval"}
+                  {busyId === upload.id ? "Working..." : upload.scan_status !== "clean" ? "Quarantined" : preview?.id === upload.id ? "Approve and publish" : "Preview before approval"}
                 </button>
               </div>
 

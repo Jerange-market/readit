@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Suspense } from "react";
 import { demoBooks } from "../../demoBooks";
+import BookReportForm from "../../components/BookReportForm";
 import { supabase } from "../../supabase";
 
 type Work = {
@@ -51,6 +52,8 @@ type ReviewerProfile = {
   display_name: string | null;
 };
 
+type SpeechPlayback = "idle" | "playing" | "paused";
+
 const fontSizes = ["text-base", "text-lg", "text-xl", "text-2xl"];
 
 function extractText(html: string) {
@@ -60,7 +63,9 @@ function extractText(html: string) {
 
 function WorkReaderContent() {
   const params = useParams<{ id: string }>();
+  const pathname = usePathname();
   const workId = params.id;
+  const readerMode = pathname.endsWith("/read");
   const [work, setWork] = useState<Work | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [pages, setPages] = useState<Page[]>([]);
@@ -78,7 +83,9 @@ function WorkReaderContent() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback>("idle");
   const progressSaveQueue = useRef(Promise.resolve());
+  const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const currentPage = pages[pageIndex];
   const pageText = useMemo(() => currentPage ? extractText(currentPage.content_html) : "", [currentPage]);
   const ownWork = Boolean(userId && work?.uploaded_by === userId);
@@ -272,7 +279,7 @@ function WorkReaderContent() {
   }, [loadReviews, workId]);
 
   useEffect(() => {
-    if (!loaded || !userId || !work || !currentPage || pages.length === 0) return;
+    if (!readerMode || !loaded || !userId || !work || !currentPage || pages.length === 0) return;
     const chapter = chapters.find((item) => item.id === currentPage.chapter_id);
     if (!chapter) return;
 
@@ -287,7 +294,63 @@ function WorkReaderContent() {
       }, { onConflict: "user_id,work_id" });
       if (saveError) setError(saveError.message);
     });
-  }, [chapters, currentPage, loaded, pageIndex, pages.length, userId, work]);
+  }, [chapters, currentPage, loaded, pageIndex, pages.length, readerMode, userId, work]);
+
+  useEffect(() => {
+    if (!readerMode || !loaded || !userId || !work || pages.length === 0) return;
+
+    let active = true;
+    let visible = document.visibilityState === "visible";
+    let lastTick = Date.now();
+    let elapsedMilliseconds = 0;
+    let saving = false;
+
+    const saveElapsedTime = async (now: number, savePartial: boolean) => {
+      const seconds = Math.min(3600, Math.floor(elapsedMilliseconds / 1000));
+      if (saving || seconds < 1 || (!savePartial && seconds < 60)) return;
+      elapsedMilliseconds -= seconds * 1000;
+      saving = true;
+      const { error: saveError } = await supabase.from("reading_sessions").insert({
+        user_id: userId,
+        work_id: work.id,
+        started_at: new Date(now - seconds * 1000).toISOString(),
+        duration_seconds: seconds,
+      });
+      saving = false;
+      if (saveError) {
+        elapsedMilliseconds += seconds * 1000;
+        if (active) setError(saveError.message);
+        else console.error("Could not save reading activity:", saveError.message);
+      }
+    };
+
+    const updateTime = () => {
+      const now = Date.now();
+      if (visible) elapsedMilliseconds += now - lastTick;
+      lastTick = now;
+      void saveElapsedTime(now, false);
+    };
+
+    const onVisibilityChange = () => {
+      const now = Date.now();
+      if (visible) elapsedMilliseconds += now - lastTick;
+      lastTick = now;
+      visible = document.visibilityState === "visible";
+      if (!visible) void saveElapsedTime(now, true);
+    };
+
+    const interval = window.setInterval(updateTime, 60_000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      const now = Date.now();
+      if (visible) elapsedMilliseconds += now - lastTick;
+      visible = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearInterval(interval);
+      void saveElapsedTime(now, true);
+      active = false;
+    };
+  }, [loaded, pages.length, readerMode, userId, work]);
 
   const toggleLike = async () => {
     if (!userId || !verified) {
@@ -346,6 +409,33 @@ function WorkReaderContent() {
     await refreshWorkAggregates();
   };
 
+  const saveSelectedQuote = async () => {
+    if (!userId) {
+      setError("Sign in to save quotes to your library.");
+      return;
+    }
+    const quoteText = window.getSelection()?.toString().trim() ?? "";
+    if (!quoteText) {
+      setError("Select a passage on the page before saving a quote.");
+      return;
+    }
+    if (quoteText.length > 2000) {
+      setError("Quotes must be 2,000 characters or fewer.");
+      return;
+    }
+    setError("");
+    const { error: quoteError } = await supabase.from("saved_quotes").insert({
+      user_id: userId,
+      work_id: workId,
+      quote_text: quoteText,
+    });
+    if (quoteError) {
+      setError(quoteError.message);
+      return;
+    }
+    setNotice("Quote saved to My Library.");
+  };
+
   const deleteReview = async () => {
     if (!userId) return;
     const { error: deleteError } = await supabase.from("reviews")
@@ -366,16 +456,65 @@ function WorkReaderContent() {
       setError("Text-to-speech is not supported in this browser.");
       return;
     }
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
+    if (speechPlayback === "playing") {
+      window.speechSynthesis.pause();
+      setSpeechPlayback("paused");
       return;
     }
+
+    if (speechPlayback === "paused") {
+      window.speechSynthesis.resume();
+      setSpeechPlayback("playing");
+      return;
+    }
+
+    if (!pageText) {
+      setError("There is no text on this page to read aloud.");
+      return;
+    }
+
     const utterance = new SpeechSynthesisUtterance(pageText);
-    utterance.onend = () => setNotice("");
-    utterance.onerror = () => setError("Text-to-speech could not read this page.");
+    const voices = window.speechSynthesis.getVoices();
+    const englishVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
+    const storytellingVoice = englishVoices.find((voice) =>
+      /natural|aria|jenny|samantha|serena|zira|salli|joanna|daniel|google uk english/i.test(voice.name));
+    utterance.voice = storytellingVoice ?? englishVoices[0] ?? null;
+    utterance.rate = 0.88;
+    utterance.pitch = 0.94;
+    utterance.volume = 1;
+    utterance.onstart = () => setSpeechPlayback("playing");
+    utterance.onpause = () => setSpeechPlayback("paused");
+    utterance.onresume = () => setSpeechPlayback("playing");
+    utterance.onend = () => {
+      if (speechUtterance.current !== utterance) return;
+      speechUtterance.current = null;
+      setSpeechPlayback("idle");
+    };
+    utterance.onerror = (event) => {
+      if (speechUtterance.current !== utterance) return;
+      speechUtterance.current = null;
+      setSpeechPlayback("idle");
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        setError("Text-to-speech could not read this page.");
+      }
+    };
+    speechUtterance.current = utterance;
     window.speechSynthesis.speak(utterance);
-    setNotice("Reading this page aloud.");
+    setError("");
   };
+
+  const stopSpeech = () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    speechUtterance.current = null;
+    setSpeechPlayback("idle");
+  };
+
+  useEffect(() => {
+    return () => {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      speechUtterance.current = null;
+    };
+  }, []);
 
   const chapterTitle = chapters.find((chapter) => chapter.id === currentPage?.chapter_id)?.title;
   const readerTheme = theme === "dark"
@@ -383,6 +522,14 @@ function WorkReaderContent() {
     : theme === "sepia"
       ? "bg-amber-50 text-amber-950"
       : "bg-white text-gray-900";
+  const readerCanvas = theme === "dark"
+    ? "bg-gray-950"
+    : theme === "sepia"
+      ? "bg-amber-100"
+      : "bg-slate-100";
+  const readerToolbar = theme === "dark"
+    ? "border-gray-800 bg-gray-950 text-gray-100"
+    : "border-stone-200 bg-white text-slate-800";
 
   if (!loaded) {
     return <main className="mx-auto min-h-screen max-w-4xl p-8">Loading book...</main>;
@@ -390,6 +537,120 @@ function WorkReaderContent() {
 
   if (!work) {
     return <main className="mx-auto min-h-screen max-w-4xl p-8"><p role="alert" className="text-red-600">{error}</p></main>;
+  }
+
+  if (readerMode) {
+    if (!currentPage) {
+      return (
+        <main className={`min-h-screen p-6 ${readerCanvas}`}>
+          <Link href={`/works/${work.id}`} className="font-medium text-blue-700 hover:underline">← Back to book</Link>
+          <p role="alert" className="mx-auto mt-12 max-w-xl rounded-xl bg-white p-6 text-center text-slate-700">
+            {error || "This book does not have any readable pages yet."}
+          </p>
+        </main>
+      );
+    }
+
+    return (
+      <main className={`min-h-screen ${readerCanvas}`}>
+        <header className={`sticky top-0 z-10 border-b ${readerToolbar} shadow-sm`}>
+          <div className="mx-auto grid max-w-screen-2xl grid-cols-[auto_1fr_auto] items-center gap-3 px-3 py-3 sm:px-6">
+            <Link href={`/works/${work.id}`} className="whitespace-nowrap text-sm font-semibold text-blue-700 hover:underline">
+              ← Book details
+            </Link>
+            <div className="min-w-0 text-center">
+              <p className="truncate text-sm font-semibold">{chapterTitle || `Chapter ${chapters.findIndex((chapter) => chapter.id === currentPage.chapter_id) + 1}`}</p>
+              <p className="truncate text-xs opacity-70">{work.title} · Page {pageIndex + 1} of {pages.length}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button type="button" onClick={() => setFontSize((size) => Math.max(0, size - 1))} disabled={fontSize === 0}
+                aria-label="Decrease font size" className="rounded border border-current/30 px-2 py-1 disabled:opacity-40">A−</button>
+              <button type="button" onClick={() => setFontSize((size) => Math.min(fontSizes.length - 1, size + 1))} disabled={fontSize === fontSizes.length - 1}
+                aria-label="Increase font size" className="rounded border border-current/30 px-2 py-1 disabled:opacity-40">A+</button>
+              <select aria-label="Reader theme" value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}
+                className="rounded border border-current/30 bg-transparent px-2 py-1">
+                <option value="light">Light</option>
+                <option value="sepia">Sepia</option>
+                <option value="dark">Dark</option>
+              </select>
+              <button type="button" onClick={() => void saveSelectedQuote()}
+                title="Select text on the page, then save it to My Library"
+                className="rounded-lg border border-current/20 px-3 py-2 text-sm font-semibold hover:bg-black/5">
+                Save quote
+              </button>
+              {work.tts_allowed && (
+                <button
+                  type="button"
+                  onClick={toggleSpeech}
+                  aria-label={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
+                  aria-pressed={speechPlayback === "playing"}
+                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white hover:bg-blue-800"
+                >
+                  {speechPlayback === "playing" ? "Pause" : speechPlayback === "paused" ? "Resume" : "Play"}
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {error && <p role="alert" className="mx-auto mt-4 max-w-5xl px-4 text-red-700">{error}</p>}
+        {notice && <p role="status" className="mx-auto mt-4 max-w-5xl px-4 text-emerald-700">{notice}</p>}
+
+        <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] max-w-screen-2xl items-stretch gap-2 px-2 py-4 sm:gap-4 sm:px-6 sm:py-6">
+          <button
+            type="button"
+            onClick={() => { stopSpeech(); setPageIndex((index) => Math.max(0, index - 1)); }}
+            disabled={pageIndex === 0}
+            aria-label="Previous page"
+            className="self-center rounded-full p-2 text-3xl text-slate-600 transition hover:bg-black/5 disabled:opacity-25 sm:p-3"
+          >
+            ‹
+          </button>
+
+          <section aria-label={`Reading ${work.title}`} className={`flex min-h-[78vh] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/70 shadow-xl ${readerTheme}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-current/10 px-6 py-4 sm:px-10">
+              <h1 className="font-serif text-lg font-semibold">{chapterTitle || `Chapter ${chapters.findIndex((chapter) => chapter.id === currentPage.chapter_id) + 1}`}</h1>
+              <span className="text-xs opacity-60">ReadIt · {work.title}</span>
+            </div>
+
+            {speechPlayback !== "idle" && (
+              <p role="status" className="px-8 pt-4 text-sm opacity-70">
+                {speechPlayback === "playing" ? "Narration playing" : "Narration paused"}
+              </p>
+            )}
+
+            <article
+              className={`mx-auto min-h-[62vh] w-full flex-1 px-7 py-8 leading-8 sm:px-12 sm:py-10 md:columns-2 md:gap-16 lg:px-16 ${fontSizes[fontSize]}`}
+              style={{ columnRule: "1px solid rgba(148, 163, 184, 0.3)" }}
+            >
+              {pageText || "This page has no readable text."}
+            </article>
+
+            <div className="flex items-center justify-between border-t border-current/10 px-6 py-4 sm:px-10">
+              <button type="button" onClick={() => { stopSpeech(); setPageIndex((index) => Math.max(0, index - 1)); }}
+                disabled={pageIndex === 0} className="rounded-lg border border-current/20 px-4 py-2 text-sm disabled:opacity-35">
+                Previous
+              </button>
+              <span className="text-xs opacity-60">Page {pageIndex + 1} of {pages.length}</span>
+              <button type="button" onClick={() => { stopSpeech(); setPageIndex((index) => Math.min(pages.length - 1, index + 1)); }}
+                disabled={pageIndex === pages.length - 1} className="rounded-lg border border-current/20 px-4 py-2 text-sm disabled:opacity-35">
+                Next
+              </button>
+            </div>
+          </section>
+
+          <button
+            type="button"
+            onClick={() => { stopSpeech(); setPageIndex((index) => Math.min(pages.length - 1, index + 1)); }}
+            disabled={pageIndex === pages.length - 1}
+            aria-label="Next page"
+            className="self-center rounded-full p-2 text-3xl text-slate-600 transition hover:bg-black/5 disabled:opacity-25 sm:p-3"
+          >
+            ›
+          </button>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -460,19 +721,20 @@ function WorkReaderContent() {
           </div>
 
           {pages.length > 0 ? (
-            <a
-              href="#reader"
+            <Link
+              href={`/works/${work.id}/read`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-orange-600 px-6 py-3 text-center font-semibold text-white shadow-sm transition hover:bg-orange-700"
             >
               Read book
-            </a>
+            </Link>
           ) : (
             <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The reader is not available for this book yet.</p>
           )}
 
           <nav aria-label="Book details" className="mt-8 flex flex-wrap gap-5 border-b border-stone-200 text-sm">
             <a href="#description" className="border-b-2 border-orange-600 pb-3 font-semibold text-orange-700">Description</a>
-            <a href="#reader" className="pb-3 text-slate-600 hover:text-slate-900">Preview</a>
             <a href="#reviews" className="pb-3 text-slate-600 hover:text-slate-900">Reviews</a>
           </nav>
 
@@ -499,46 +761,6 @@ function WorkReaderContent() {
           </dl>
         </div>
       </section>
-
-      {pages.length > 0 && currentPage && (
-        <section id="reader" className={`mt-8 scroll-mt-24 rounded-2xl p-5 sm:p-8 ${readerTheme}`}>
-          <h2 className="mb-5 text-2xl font-bold">Read {work.title}</h2>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-current/20 pb-4">
-            <div>
-              <p className="font-semibold">{chapterTitle || `Chapter ${chapters.findIndex((chapter) => chapter.id === currentPage.chapter_id) + 1}`}</p>
-              <p className="text-sm opacity-70">Page {pageIndex + 1} of {pages.length}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => setFontSize((size) => Math.max(0, size - 1))} disabled={fontSize === 0}
-                aria-label="Decrease font size" className="rounded border border-current/30 px-3 py-1 disabled:opacity-40">A−</button>
-              <button onClick={() => setFontSize((size) => Math.min(fontSizes.length - 1, size + 1))} disabled={fontSize === fontSizes.length - 1}
-                aria-label="Increase font size" className="rounded border border-current/30 px-3 py-1 disabled:opacity-40">A+</button>
-              <select aria-label="Reader theme" value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}
-                className="rounded border border-current/30 bg-transparent px-2 py-1">
-                <option value="light">Light</option>
-                <option value="sepia">Sepia</option>
-                <option value="dark">Dark</option>
-              </select>
-              {work.tts_allowed && (
-                <button onClick={toggleSpeech} className="rounded bg-blue-700 px-3 py-1 text-white hover:bg-blue-800">
-                  Play page
-                </button>
-              )}
-            </div>
-          </div>
-
-          <article className={`min-h-64 whitespace-pre-wrap leading-relaxed ${fontSizes[fontSize]}`}>
-            {pageText || "This page has no readable text."}
-          </article>
-
-          <div className="mt-8 flex items-center justify-between border-t border-current/20 pt-4">
-            <button onClick={() => setPageIndex((index) => Math.max(0, index - 1))} disabled={pageIndex === 0}
-              className="rounded border border-current/30 px-4 py-2 disabled:opacity-40">Previous</button>
-            <button onClick={() => setPageIndex((index) => Math.min(pages.length - 1, index + 1))} disabled={pageIndex === pages.length - 1}
-              className="rounded border border-current/30 px-4 py-2 disabled:opacity-40">Next</button>
-          </div>
-        </section>
-      )}
 
       <section id="reviews" className="mt-8 scroll-mt-24 rounded-2xl border bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -614,6 +836,7 @@ function WorkReaderContent() {
           )}
         </div>
       </section>
+      {!work.demo && <BookReportForm workId={work.id} workTitle={work.title} />}
     </main>
   );
 }

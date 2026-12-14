@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import DemoBookGrid from "../components/DemoBookGrid";
+import { demoBooks } from "../demoBooks";
 import { supabase } from "../supabase";
 
 type MovieEntry = {
@@ -15,6 +17,9 @@ type MovieEntry = {
 };
 
 async function EntertainmentContent() {
+  const sampleBooks = process.env.NODE_ENV === "development"
+    ? demoBooks.filter((book) => book.section === "entertainment")
+    : [];
   const { data: movieRows, error: moviesError } = await supabase
     .from("movies")
     .select("id, title, release_year, description")
@@ -95,6 +100,7 @@ async function EntertainmentContent() {
       ) : (
         <p className="rounded-xl bg-white p-5 text-gray-600">No movies have been added to the catalog yet.</p>
       )}
+      <DemoBookGrid title="Sample entertainment books" books={sampleBooks} />
     </main>
   );
 }

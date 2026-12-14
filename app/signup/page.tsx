@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
+import { authRedirectUrl, friendlyAuthError, PRIVACY_VERSION, TERMS_VERSION } from "../authConfig";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -11,37 +12,109 @@ export default function SignupPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [confirmationSent, setConfirmationSent] = useState(false);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+    setConfirmationSent(false);
+
+    const normalizedUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
+      setErrorMsg("Usernames must be 3–30 characters and use only letters, numbers, or underscores.");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setErrorMsg("Passwords do not match.");
       return;
     }
+    if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
+      setErrorMsg("Confirm that you are at least 13 and accept the current Terms of Use and Privacy Notice.");
+      return;
+    }
 
     setLoading(true);
-    
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          username: username,
+
+    try {
+      const { data: usernameAvailable, error: availabilityError } = await supabase.rpc(
+        "is_username_available",
+        { candidate_username: normalizedUsername },
+      );
+      if (availabilityError) {
+        setErrorMsg(availabilityError.message);
+        return;
+      }
+      if (!usernameAvailable) {
+        setErrorMsg("That username is already taken. Please choose another one.");
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: authRedirectUrl("/auth/callback?next=/me"),
+          data: {
+            username: normalizedUsername,
+            age_confirmed: ageConfirmed,
+            terms_version: TERMS_VERSION,
+            privacy_version: PRIVACY_VERSION,
+          },
         },
-      },
-    });
+      });
 
-    setLoading(false);
+      if (error) {
+        const message = error.message.toLowerCase();
+        setErrorMsg(
+          message.includes("profiles_username_ci_unique") || message.includes("duplicate key")
+            ? "That username is already taken. Please choose another one."
+            : friendlyAuthError(error.message),
+        );
+        return;
+      }
 
-    if (error) {
-      setErrorMsg(error.message);
-    } else {
-      alert("Account created successfully! You can now log in.");
-      router.push("/login");
+      if (data.session) {
+        router.replace("/me");
+        return;
+      }
+      setConfirmationSent(true);
+    } catch (signupError) {
+      setErrorMsg(signupError instanceof Error ? signupError.message : "Could not create your account. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendConfirmation = async () => {
+    if (!email.trim()) {
+      setErrorMsg("Enter your email address first.");
+      return;
+    }
+    setResending(true);
+    setErrorMsg("");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo: authRedirectUrl("/auth/callback?next=/me") },
+      });
+      if (error) {
+        setErrorMsg(friendlyAuthError(error.message));
+        return;
+      }
+      setConfirmationSent(true);
+    } catch (resendError) {
+      setErrorMsg(resendError instanceof Error ? resendError.message : "Could not resend the verification email.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -61,6 +134,15 @@ export default function SignupPage() {
               {errorMsg}
             </div>
           )}
+          {confirmationSent && (
+            <div role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+              Check your inbox for a verification link. You must verify your email before using your account.
+              <button type="button" onClick={() => void resendConfirmation()} disabled={resending}
+                className="ml-1 font-semibold underline disabled:opacity-50">
+                {resending ? "Sending..." : "Resend email"}
+              </button>
+            </div>
+          )}
 
           <form onSubmit={handleSignup} className="flex flex-col gap-4">
             <div>
@@ -68,11 +150,16 @@ export default function SignupPage() {
                 type="text" 
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
                 /* Added text-gray-900 and placeholder-gray-400 */
                 className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 placeholder="Username (e.g. johndoe)"
+                minLength={3}
+                maxLength={30}
+                pattern="[A-Za-z0-9_]{3,30}"
                 required 
               />
+              <p className="mt-1 text-xs text-gray-500">Use 3–30 letters, numbers, or underscores. Usernames are unique.</p>
             </div>
 
             <div>
@@ -80,22 +167,47 @@ export default function SignupPage() {
                 type="email" 
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 placeholder="you@example.com"
                 required 
               />
             </div>
             
-            <div>
-              <input 
-                type="password" 
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                autoComplete="new-password"
+                className="w-full rounded-lg border p-3 pr-14 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Password"
                 required 
                 minLength={6}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-4 text-gray-600 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {showPassword ? (
+                    <>
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </>
+                  ) : (
+                    <>
+                      <path d="m3 3 18 18" />
+                      <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                      <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.9" />
+                      <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.2-1.4" />
+                    </>
+                  )}
+                </svg>
+              </button>
             </div>
 
             <div>
@@ -103,6 +215,7 @@ export default function SignupPage() {
                 type="password" 
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
                 className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
                 placeholder="Confirm password"
                 required 
@@ -110,9 +223,22 @@ export default function SignupPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2 text-sm text-gray-700">
-              <input type="checkbox" required className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
-              <span>I agree to the <a href="#" className="text-blue-600 hover:underline">Terms of Service</a> and <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a>.</span>
+            <div className="space-y-3 text-sm text-gray-700">
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={ageConfirmed} onChange={(event) => setAgeConfirmed(event.target.checked)}
+                  className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                <span>I confirm that I am at least 13 years old.</span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)}
+                  className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                <span>I accept the <Link href="/terms" className="text-blue-600 hover:underline">Terms of Use</Link>.</span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)}
+                  className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                <span>I have read and accept the <Link href="/privacy" className="text-blue-600 hover:underline">Privacy Notice</Link>.</span>
+              </label>
             </div>
 
             <button 
@@ -123,19 +249,6 @@ export default function SignupPage() {
               {loading ? "Creating account..." : "Create account →"}
             </button>
           </form>
-
-          <div className="mt-8">
-            <div className="relative flex items-center justify-center mb-6">
-              <div className="absolute border-t border-gray-200 w-full"></div>
-              <span className="bg-white px-4 text-sm text-gray-500 relative z-10">or continue with</span>
-            </div>
-
-            <div className="flex gap-4 justify-center">
-              <button className="flex items-center justify-center w-12 h-12 border rounded-full hover:bg-gray-50 transition shadow-sm">
-                <svg className="w-5 h-5" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
-              </button>
-            </div>
-          </div>
 
           <p className="text-center text-gray-600 mt-8">
             Already have an account? <Link href="/login" className="text-blue-600 font-bold hover:underline">Sign in</Link>
