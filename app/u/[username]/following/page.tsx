@@ -11,7 +11,7 @@ function FollowingContent() {
 
 export default function FollowingPage() {
   return (
-    <Suspense fallback={<main className="p-8 text-slate-600">Loading following...</main>}>
+    <Suspense fallback={<main className="mx-auto min-h-screen max-w-3xl px-4 py-8 text-slate-100 sm:px-6"><p className="text-sm text-slate-400">Loading following...</p></main>}>
       <FollowingContent />
     </Suspense>
   );

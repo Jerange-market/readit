@@ -1,7 +1,40 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  async redirects() {
+    return [
+      {
+        source: "/education",
+        destination: "/fyp",
+        permanent: false,
+      },
+      {
+        source: "/novels",
+        destination: "/fyp",
+        permanent: false,
+      },
+      {
+        source: "/entertainment",
+        destination: "/fyp",
+        permanent: false,
+      },
+      {
+        source: "/entertainment/:id",
+        destination: "/fyp",
+        permanent: false,
+      },
+      {
+        source: "/movies/:id",
+        destination: "/fyp",
+        permanent: false,
+      },
+      {
+        source: "/admin/movies",
+        destination: "/admin/uploads",
+        permanent: false,
+      },
+    ];
+  },
   experimental: {
     agentFeedback: true,
   },

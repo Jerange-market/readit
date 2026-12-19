@@ -11,7 +11,7 @@ function FollowersContent() {
 
 export default function FollowersPage() {
   return (
-    <Suspense fallback={<main className="p-8 text-slate-600">Loading followers...</main>}>
+    <Suspense fallback={<main className="mx-auto min-h-screen max-w-3xl px-4 py-8 text-slate-100 sm:px-6"><p className="text-sm text-slate-400">Loading followers...</p></main>}>
       <FollowersContent />
     </Suspense>
   );

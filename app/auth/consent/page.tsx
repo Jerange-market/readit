@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { PRIVACY_VERSION, safeAuthNextPath, TERMS_VERSION } from "../../authConfig";
 import { supabase } from "../../supabase";
+import AuthShell from "../../components/AuthShell";
 
 export default function AuthConsentPage() {
   const router = useRouter();
@@ -61,41 +62,84 @@ export default function AuthConsentPage() {
   };
 
   return (
-    <main className="grid min-h-[80vh] place-items-center bg-slate-50 px-4 py-10">
-      <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">One last step</p>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900">Confirm your account details</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Before continuing, confirm your age and review the current ReadIt terms and privacy notice.</p>
+    <AuthShell>
+      <section className="rounded-[1.75rem] border border-white/10 bg-[#0b1b32]/80 p-6 text-slate-100 shadow-[0_32px_80px_-32px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
+        <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">
+          One last step
+        </span>
+        <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Confirm your account details</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-400">
+          Before continuing, confirm your age and review the current ReadIt terms and privacy notice.
+        </p>
 
-        {error && <p role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
+            {error}
+          </p>
+        )}
 
         {checkingSession ? (
-          <p role="status" className="mt-6 text-sm text-slate-600">Checking your sign-in...</p>
+          <p role="status" className="mt-6 flex items-center gap-3 text-sm text-slate-400">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
+            Checking your sign-in...
+          </p>
         ) : !error ? (
           <form onSubmit={saveConsent} className="mt-6 space-y-4">
-            <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input type="checkbox" checked={ageConfirmed} onChange={(event) => setAgeConfirmed(event.target.checked)}
-                className="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-              <span>I confirm that I am at least 13 years old.</span>
-            </label>
-            <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)}
-                className="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-              <span>I accept the <Link href="/terms" className="font-semibold text-blue-700 underline">Terms of Use</Link>.</span>
-            </label>
-            <label className="flex items-start gap-3 text-sm text-slate-700">
-              <input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)}
-                className="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-              <span>I have read and accept the <Link href="/privacy" className="font-semibold text-blue-700 underline">Privacy Notice</Link>.</span>
-            </label>
-            <button type="submit" disabled={loading} className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-sm text-slate-300">
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={ageConfirmed}
+                  onChange={(event) => setAgeConfirmed(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] text-blue-500 focus:ring-blue-500/40"
+                />
+                <span>I confirm that I am at least 13 years old.</span>
+              </label>
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(event) => setTermsAccepted(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] text-blue-500 focus:ring-blue-500/40"
+                />
+                <span>
+                  I accept the{" "}
+                  <Link href="/terms" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                    Terms of Use
+                  </Link>
+                  .
+                </span>
+              </label>
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={privacyAccepted}
+                  onChange={(event) => setPrivacyAccepted(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] text-blue-500 focus:ring-blue-500/40"
+                />
+                <span>
+                  I have read and accept the{" "}
+                  <Link href="/privacy" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                    Privacy Notice
+                  </Link>
+                  .
+                </span>
+              </label>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_20px_45px_-18px_rgba(59,130,246,0.95)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+            >
               {loading ? "Saving..." : "Continue"}
             </button>
           </form>
         ) : (
-          <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-blue-700 hover:underline">Go to login</Link>
+          <Link href="/login" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+            Go to login
+          </Link>
         )}
       </section>
-    </main>
+    </AuthShell>
   );
 }

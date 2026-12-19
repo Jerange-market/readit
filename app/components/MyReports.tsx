@@ -75,56 +75,62 @@ export default function MyReports() {
     };
   }, []);
 
-  if (loading) return <main className="mx-auto min-h-screen max-w-4xl p-8">Loading your reports...</main>;
+  if (loading) {
+    return (
+      <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-slate-100 sm:px-8">
+        <p className="text-slate-400">Loading your reports...</p>
+      </main>
+    );
+  }
   if (!signedIn) {
     return (
-      <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10">
-        <h1 className="text-3xl font-bold">My reports</h1>
-        {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-        {!error && <p className="mt-3 text-slate-600">Log in to see reports you submitted.</p>}
-        <Link href="/login" className="mt-4 inline-block text-blue-700 hover:underline">Log in</Link>
+      <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10 text-slate-100">
+        <h1 className="text-3xl font-bold text-white">My reports</h1>
+        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+        {!error && <p className="mt-3 text-slate-400">Log in to see reports you submitted.</p>}
+        <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl bg-slate-50 px-4 py-8 sm:px-8">
-      <h1 className="text-3xl font-bold text-slate-900">My reports</h1>
-      <p className="mt-2 text-slate-600">Only you and ReadIt moderators can see the reports you submit.</p>
-      {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
+    <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-slate-100 sm:px-8">
+      <h1 className="text-3xl font-bold tracking-tight text-white">My reports</h1>
+      <p className="mt-2 text-slate-400">Only you and ReadIt moderators can see the reports you submit.</p>
+      {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
       {reports.length === 0 ? (
-        <p className="mt-6 rounded-xl border bg-white p-5 text-slate-600">You haven’t submitted any reports.</p>
+        <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">You haven’t submitted any reports.</p>
       ) : (
         <ul className="mt-6 space-y-4">
           {reports.map((report) => (
-            <li key={report.id} className="rounded-xl border border-slate-200 bg-white p-5">
+            <li key={report.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-orange-700">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-300">
                     {report.report_type === "copyright" ? "Copyright claim" : `Content report · ${report.reason}`}
                   </p>
-                  <h2 className="mt-1 font-semibold text-slate-900">{report.work_title}</h2>
+                  <h2 className="mt-1 font-semibold text-white">{report.work_title}</h2>
                   <time className="mt-1 block text-xs text-slate-500" dateTime={report.created_at}>
                     Submitted {new Date(report.created_at).toLocaleString()}
                   </time>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize text-slate-700">
+                <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs font-semibold capitalize text-slate-200">
                   {report.status.replace("_", " ")}
                 </span>
               </div>
-              <p className="mt-4 whitespace-pre-wrap text-sm text-slate-700">{report.details}</p>
+              <p className="mt-4 whitespace-pre-wrap text-sm text-slate-300">{report.details}</p>
               {report.status === "resolved" && report.resolution_note && (
-                <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+                <p className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
                   Moderator outcome: {report.resolution_note}
                 </p>
               )}
               {report.status === "dismissed" && report.resolution_note && (
-                <p className="mt-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-800">
+                <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-slate-300">
                   Moderator outcome: {report.resolution_note}
                 </p>
               )}
               {report.status === "in_review" && report.resolution_note && (
-                <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+                <p className="mt-4 rounded-xl border border-blue-400/20 bg-blue-500/10 p-3 text-sm text-blue-200">
                   Moderator note: {report.resolution_note}
                 </p>
               )}

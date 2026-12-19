@@ -2,10 +2,11 @@ import Link from "next/link";
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-8">
-      <h1 className="text-3xl font-bold">ReadIt Privacy Notice</h1>
-      <p className="mt-2 text-sm text-slate-500">Version: December 12, 2026 (revision 2)</p>
-      <div className="mt-6 space-y-4 leading-7 text-slate-700">
+    <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 text-slate-100 sm:px-8">
+      <article className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-10">
+      <h1 className="text-3xl font-bold tracking-tight text-white">ReadIt Privacy Notice</h1>
+      <p className="mt-2 text-sm text-slate-400">Version: December 12, 2026 (revision 2)</p>
+      <div className="mt-6 space-y-4 leading-7 text-slate-300">
         <p>
           ReadIt uses Supabase to manage accounts and store profile details,
           reading progress, reviews, notifications, and book submissions.
@@ -39,9 +40,10 @@ export default function PrivacyPage() {
           advice.
         </p>
       </div>
-      <Link href="/terms" className="mt-8 inline-block font-semibold text-blue-700 hover:underline">
+      <Link href="/terms" className="mt-8 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
         Read the terms of use
       </Link>
+      </article>
     </main>
   );
 }

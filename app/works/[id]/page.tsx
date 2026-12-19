@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, usePathname } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Suspense } from "react";
 import { demoBooks } from "../../demoBooks";
 import BookReportForm from "../../components/BookReportForm";
@@ -21,8 +21,70 @@ type Work = {
   tts_allowed: boolean;
   cover_url: string | null;
   section: string | null;
+  source_type?: string | null;
+  external_source?: string | null;
+  external_id?: string | null;
+  isbn_10?: string | null;
+  isbn_13?: string | null;
+  publisher?: string | null;
+  published_year?: number | null;
+  page_count?: number | null;
+  language?: string | null;
+  subjects?: string[] | null;
+  external_url?: string | null;
+  imported_by?: string | null;
+  cover_source?: string | null;
+  cover_attribution?: string | null;
   demo?: boolean;
   cover_gradient?: string;
+};
+
+type BookEdition = {
+  id: string;
+  work_id: string;
+  title: string;
+  subtitle: string | null;
+  publisher: string | null;
+  published_year: number | null;
+  isbn_10: string | null;
+  isbn_13: string | null;
+  page_count: number | null;
+  language: string | null;
+  format: string | null;
+  cover_url?: string | null;
+  external_source?: string | null;
+  external_id?: string | null;
+  cover_source?: string | null;
+  cover_attribution?: string | null;
+};
+
+type WorkAuthor = {
+  id: string;
+  name: string;
+  bio: string | null;
+  photo_url: string | null;
+  birth_date: string | null;
+  death_date: string | null;
+  external_source: string | null;
+  external_id: string | null;
+  website: string | null;
+  wikidata_id: string | null;
+};
+
+type WorkAuthorLink = {
+  role: string;
+  position: number;
+  author: WorkAuthor;
+};
+
+type BookLink = {
+  id: string;
+  work_id: string;
+  type: "read" | "buy" | "library";
+  provider: string;
+  url: string;
+  label: string | null;
+  sort_order: number;
 };
 
 type Chapter = {
@@ -53,8 +115,25 @@ type ReviewerProfile = {
 };
 
 type SpeechPlayback = "idle" | "playing" | "paused";
+type PageTurnDirection = "next" | "previous";
+type ReaderTheme = "night" | "warm";
+
+const bookLinkTypes: { value: BookLink["type"]; label: string }[] = [
+  { value: "read", label: "Read online" },
+  { value: "library", label: "Find at a library" },
+  { value: "buy", label: "Buy" },
+];
 
 const fontSizes = ["text-base", "text-lg", "text-xl", "text-2xl"];
+
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 function extractText(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
@@ -69,10 +148,17 @@ function WorkReaderContent() {
   const [work, setWork] = useState<Work | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [pages, setPages] = useState<Page[]>([]);
+  const [editions, setEditions] = useState<BookEdition[]>([]);
+  const [workAuthors, setWorkAuthors] = useState<WorkAuthorLink[]>([]);
+  const [bookLinks, setBookLinks] = useState<BookLink[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
+  const [pageTurnDirection, setPageTurnDirection] = useState<PageTurnDirection | null>(null);
   const [fontSize, setFontSize] = useState(1);
-  const [theme, setTheme] = useState<"light" | "sepia" | "dark">("light");
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>("night");
+  const [serifText, setSerifText] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const [isModerator, setIsModerator] = useState(false);
   const [verified, setVerified] = useState(false);
   const [liked, setLiked] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -83,12 +169,47 @@ function WorkReaderContent() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [catalogError, setCatalogError] = useState("");
+  const [catalogNotice, setCatalogNotice] = useState("");
+  const [linkType, setLinkType] = useState<BookLink["type"]>("read");
+  const [linkProvider, setLinkProvider] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkLabel, setLinkLabel] = useState("");
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+  const [savingLink, setSavingLink] = useState(false);
+  const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
   const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback>("idle");
   const progressSaveQueue = useRef(Promise.resolve());
   const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const pageTurnTimer = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const currentPage = pages[pageIndex];
   const pageText = useMemo(() => currentPage ? extractText(currentPage.content_html) : "", [currentPage]);
+  const facingPage = pages[pageIndex - 1];
+  const facingPageText = useMemo(() => facingPage ? extractText(facingPage.content_html) : "", [facingPage]);
+  const sortedBookLinks = useMemo(
+    () => [...bookLinks].sort((a, b) => a.sort_order - b.sort_order || a.provider.localeCompare(b.provider)),
+    [bookLinks],
+  );
   const ownWork = Boolean(userId && work?.uploaded_by === userId);
+  const externalRecord = work?.source_type === "external_catalog";
+  const externalSourceLabel = work?.external_source === "googlebooks"
+    ? "Google Books"
+    : work?.external_source === "openlibrary"
+      ? "Open Library"
+      : "Global catalog";
+  const externalReadUrl = useMemo(() => {
+    if (!work) return null;
+    if (work.external_url && isHttpUrl(work.external_url)) return work.external_url;
+    if (!work.external_id) return null;
+    if (work.external_source === "openlibrary") {
+      return `https://openlibrary.org/works/${encodeURIComponent(work.external_id)}`;
+    }
+    if (work.external_source === "googlebooks") {
+      return `https://books.google.com/books?id=${encodeURIComponent(work.external_id)}`;
+    }
+    return null;
+  }, [work]);
 
   const refreshWorkAggregates = useCallback(async () => {
     const { data: refreshedWork, error: refreshError } = await supabase
@@ -143,7 +264,16 @@ function WorkReaderContent() {
     const loadWork = async () => {
       setLoaded(false);
       setPageIndex(0);
+      setPageTurnDirection(null);
+      if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       setError("");
+      setCatalogError("");
+      setCatalogNotice("");
+      setEditions([]);
+      setWorkAuthors([]);
+      setBookLinks([]);
+      setIsModerator(false);
+      setEditingLinkId(null);
 
       const demoBook = process.env.NODE_ENV === "development"
         ? demoBooks.find((book) => book.id === workId)
@@ -192,44 +322,58 @@ function WorkReaderContent() {
         return;
       }
       setWork(workData as Work);
+      const externalCatalogRecord = (workData as Work).source_type === "external_catalog";
+      let pageList: Page[] = [];
 
-      const { data: chapterRows, error: chaptersError } = await supabase
-        .from("chapters")
-        .select("id, order_index, title")
-        .eq("work_id", workId)
-        .order("order_index");
-      if (!active) return;
-      if (chaptersError) {
-        setError(chaptersError.message);
-        setLoaded(true);
-        return;
-      }
-      const chapterList = (chapterRows ?? []) as Chapter[];
-      setChapters(chapterList);
+      if (!readerMode) {
+        const [editionsResult, authorsResult, linksResult] = await Promise.all([
+          supabase.from("editions")
+            .select("id, work_id, title, subtitle, publisher, published_year, isbn_10, isbn_13, page_count, language, format, cover_url, external_source, external_id, cover_source, cover_attribution")
+            .eq("work_id", workId)
+            .order("published_year", { ascending: false, nullsFirst: false }),
+          supabase.from("work_authors")
+            .select("role, position, author(id, name, bio, photo_url, birth_date, death_date, external_source, external_id, website, wikidata_id)")
+            .eq("work_id", workId)
+            .order("position"),
+          supabase.from("book_links")
+            .select("id, work_id, type, provider, url, label, sort_order")
+            .eq("work_id", workId)
+            .order("type")
+            .order("sort_order")
+            .order("provider"),
+        ]);
+        if (!active) return;
 
-      if (chapterList.length === 0) {
-        setError("This book does not have any chapters yet.");
-        setLoaded(true);
-        return;
-      }
+        const catalogErrors: string[] = [];
+        if (editionsResult.error) catalogErrors.push(`editions: ${editionsResult.error.message}`);
+        if (authorsResult.error) catalogErrors.push(`authors: ${authorsResult.error.message}`);
+        if (linksResult.error) catalogErrors.push(`links: ${linksResult.error.message}`);
+        const linkRows = (linksResult.data ?? []) as BookLink[];
+        const safeLinks = linkRows.filter((link) => isHttpUrl(link.url));
+        if (safeLinks.length !== linkRows.length) {
+          catalogErrors.push("Some curated links were hidden because they do not use a valid HTTP or HTTPS address.");
+        }
 
-      const { data: pageRows, error: pagesError } = await supabase
-        .from("pages")
-        .select("id, chapter_id, order_index, content_html")
-        .in("chapter_id", chapterList.map((chapter) => chapter.id))
-        .order("order_index");
-      if (!active) return;
-      if (pagesError) {
-        setError(pagesError.message);
-        setLoaded(true);
-        return;
+        type AuthorJoinRow = {
+          role: string;
+          position: number;
+          author: WorkAuthor | WorkAuthor[] | null;
+        };
+        const authorLinks: WorkAuthorLink[] = ((authorsResult.data ?? []) as unknown as AuthorJoinRow[])
+          .map((row) => ({
+            role: row.role,
+            position: row.position,
+            author: Array.isArray(row.author) ? row.author[0] ?? null : row.author,
+          }))
+          .filter((row): row is WorkAuthorLink => Boolean(row.author));
+
+        setEditions((editionsResult.data ?? []) as BookEdition[]);
+        setWorkAuthors(authorLinks);
+        setBookLinks(safeLinks);
+        setCatalogError(catalogErrors.length > 0
+          ? `Could not fully load book editions, authors, or links: ${catalogErrors.join(" ")}`
+          : "");
       }
-      const chapterOrder = new Map(chapterList.map((chapter, index) => [chapter.id, index]));
-      const pageList = ((pageRows ?? []) as Page[]).sort((a, b) => {
-        return (chapterOrder.get(a.chapter_id) ?? 0) - (chapterOrder.get(b.chapter_id) ?? 0)
-          || a.order_index - b.order_index;
-      });
-      setPages(pageList);
 
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
@@ -239,6 +383,62 @@ function WorkReaderContent() {
       const user = authData.user;
       setUserId(user?.id ?? null);
       setVerified(Boolean(user?.email_confirmed_at));
+
+      if (user && !readerMode) {
+        const { data: moderatorData, error: moderatorError } = await supabase.rpc("is_readit_moderator");
+        if (!active) return;
+        if (moderatorError) {
+          setCatalogError((current) => [
+            current,
+            `Could not verify moderator access: ${moderatorError.message}`,
+          ].filter(Boolean).join(" "));
+        } else {
+          setIsModerator(Boolean(moderatorData));
+        }
+      }
+
+      if (externalCatalogRecord) {
+        setChapters([]);
+        setPages([]);
+      } else {
+        const { data: chapterRows, error: chaptersError } = await supabase
+          .from("chapters")
+          .select("id, order_index, title")
+          .eq("work_id", workId)
+          .order("order_index");
+        if (!active) return;
+        if (chaptersError) {
+          setError(chaptersError.message);
+          setLoaded(true);
+          return;
+        }
+        const chapterList = (chapterRows ?? []) as Chapter[];
+        setChapters(chapterList);
+
+        if (chapterList.length === 0) {
+          setError("This book does not have any chapters yet.");
+          setLoaded(true);
+          return;
+        }
+
+        const { data: pageRows, error: pagesError } = await supabase
+          .from("pages")
+          .select("id, chapter_id, order_index, content_html")
+          .in("chapter_id", chapterList.map((chapter) => chapter.id))
+          .order("order_index");
+        if (!active) return;
+        if (pagesError) {
+          setError(pagesError.message);
+          setLoaded(true);
+          return;
+        }
+        const chapterOrder = new Map(chapterList.map((chapter, index) => [chapter.id, index]));
+        pageList = ((pageRows ?? []) as Page[]).sort((a, b) => {
+          return (chapterOrder.get(a.chapter_id) ?? 0) - (chapterOrder.get(b.chapter_id) ?? 0)
+            || a.order_index - b.order_index;
+        });
+        setPages(pageList);
+      }
 
       if (user) {
         const [progressResult, likeResult] = await Promise.all([
@@ -276,7 +476,7 @@ function WorkReaderContent() {
     return () => {
       active = false;
     };
-  }, [loadReviews, workId]);
+  }, [loadReviews, readerMode, workId]);
 
   useEffect(() => {
     if (!readerMode || !loaded || !userId || !work || !currentPage || pages.length === 0) return;
@@ -373,6 +573,108 @@ function WorkReaderContent() {
     setWork((current) => current
       ? { ...current, like_count: current.like_count + (liked ? -1 : 1) }
       : current);
+  };
+
+  const resetBookLinkForm = () => {
+    setEditingLinkId(null);
+    setLinkType("read");
+    setLinkProvider("");
+    setLinkUrl("");
+    setLinkLabel("");
+  };
+
+  const saveBookLink = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!work || !isModerator) {
+      setCatalogError("Only moderators can manage curated book links.");
+      return;
+    }
+
+    const provider = linkProvider.trim();
+    const url = linkUrl.trim();
+    const label = linkLabel.trim();
+    if (provider.length < 1 || provider.length > 80) {
+      setCatalogError("Provider names must be between 1 and 80 characters.");
+      return;
+    }
+    if (url.length > 1000 || !isHttpUrl(url)) {
+      setCatalogError("Enter a valid link beginning with http:// or https://.");
+      return;
+    }
+    if (label.length > 200) {
+      setCatalogError("Link labels must be 200 characters or fewer.");
+      return;
+    }
+
+    setSavingLink(true);
+    setCatalogError("");
+    setCatalogNotice("");
+    const values = {
+      work_id: work.id,
+      type: linkType,
+      provider,
+      url,
+      label: label || null,
+    };
+    const result = editingLinkId
+      ? await supabase.from("book_links")
+        .update(values)
+        .eq("id", editingLinkId)
+        .eq("work_id", work.id)
+        .select("id, work_id, type, provider, url, label, sort_order")
+        .single()
+      : await supabase.from("book_links")
+        .insert(values)
+        .select("id, work_id, type, provider, url, label, sort_order")
+        .single();
+    setSavingLink(false);
+    if (result.error) {
+      setCatalogError(`Could not save this curated link: ${result.error.message}`);
+      return;
+    }
+
+    const savedLink = result.data as BookLink;
+    setBookLinks((current) => [
+      ...current.filter((link) => link.id !== savedLink.id),
+      savedLink,
+    ]);
+    setCatalogNotice(editingLinkId ? "Curated link updated." : "Curated link added.");
+    resetBookLinkForm();
+  };
+
+  const editBookLink = (link: BookLink) => {
+    setEditingLinkId(link.id);
+    setLinkType(link.type);
+    setLinkProvider(link.provider);
+    setLinkUrl(link.url);
+    setLinkLabel(link.label ?? "");
+    setCatalogError("");
+    setCatalogNotice("");
+  };
+
+  const removeBookLink = async (link: BookLink) => {
+    if (!isModerator || !work) {
+      setCatalogError("Only moderators can manage curated book links.");
+      return;
+    }
+    if (!window.confirm(`Remove the curated link “${link.label || link.provider}”?`)) return;
+
+    setRemovingLinkId(link.id);
+    setCatalogError("");
+    setCatalogNotice("");
+    const { error: removeError } = await supabase.from("book_links")
+      .delete()
+      .eq("id", link.id)
+      .eq("work_id", work.id);
+    setRemovingLinkId(null);
+    if (removeError) {
+      setCatalogError(`Could not remove this curated link: ${removeError.message}`);
+      return;
+    }
+
+    setBookLinks((current) => current.filter((item) => item.id !== link.id));
+    if (editingLinkId === link.id) resetBookLinkForm();
+    setCatalogNotice("Curated link removed.");
   };
 
   const saveReview = async () => {
@@ -509,142 +811,503 @@ function WorkReaderContent() {
     setSpeechPlayback("idle");
   };
 
+  const turnPage = (direction: PageTurnDirection) => {
+    if (pageTurnDirection || pages.length === 0) return;
+    const nextIndex = direction === "next"
+      ? Math.min(pages.length - 1, pageIndex + 1)
+      : Math.max(0, pageIndex - 1);
+    if (nextIndex === pageIndex) return;
+
+    stopSpeech();
+    setPageTurnDirection(direction);
+    setPageIndex(nextIndex);
+    pageTurnTimer.current = window.setTimeout(() => {
+      setPageTurnDirection(null);
+      pageTurnTimer.current = null;
+    }, 660);
+  };
+
   useEffect(() => {
     return () => {
+      if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       speechUtterance.current = null;
     };
   }, []);
 
+  useEffect(() => {
+    const handleFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      setError("Fullscreen is not available in this browser.");
+    }
+  };
+
   const chapterTitle = chapters.find((chapter) => chapter.id === currentPage?.chapter_id)?.title;
-  const readerTheme = theme === "dark"
-    ? "bg-gray-900 text-gray-100"
-    : theme === "sepia"
-      ? "bg-amber-50 text-amber-950"
-      : "bg-white text-gray-900";
-  const readerCanvas = theme === "dark"
-    ? "bg-gray-950"
-    : theme === "sepia"
-      ? "bg-amber-100"
-      : "bg-slate-100";
-  const readerToolbar = theme === "dark"
-    ? "border-gray-800 bg-gray-950 text-gray-100"
-    : "border-stone-200 bg-white text-slate-800";
+  const facingChapterTitle = chapters.find((chapter) => chapter.id === facingPage?.chapter_id)?.title;
+  const currentChapterNumber = chapters.findIndex((chapter) => chapter.id === currentPage?.chapter_id) + 1;
+  const bodyFontClass = serifText ? "font-serif" : "font-sans";
+  const readerThemeClasses = readerTheme === "night" ? {
+    spread: "bg-[#0a192c]",
+    leftPage: "bg-gradient-to-r from-[#0d2139] via-[#0b1c32] to-[#09172a]",
+    rightPage: "bg-gradient-to-l from-[#0d2139] via-[#0b1c32] to-[#09172a]",
+    border: "border-white/10",
+    divider: "border-white/10",
+    heading: "text-white",
+    article: "text-slate-200",
+    muted: "text-slate-400",
+    accent: "text-blue-300",
+    dot: "bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.9)]",
+    spineLeft: "from-black/40 to-transparent",
+    spineRight: "from-black/40 to-transparent",
+    spineLine: "bg-white/10",
+    veil: "bg-[#050d19]/55",
+    title: "text-white",
+    subtitle: "text-slate-400",
+  } : {
+    spread: "bg-[#e9dec9]",
+    leftPage: "bg-gradient-to-r from-[#f7f0e2] via-[#f2ead8] to-[#e9dec9]",
+    rightPage: "bg-gradient-to-l from-[#f7f0e2] via-[#f2ead8] to-[#e9dec9]",
+    border: "border-[#c7b38e]",
+    divider: "border-[#a58b64]/30",
+    heading: "text-[#3d3020]",
+    article: "text-[#382f22]",
+    muted: "text-[#8a7658]",
+    accent: "text-amber-800",
+    dot: "bg-amber-700/50",
+    spineLeft: "from-[#8b6a3e]/20 to-transparent",
+    spineRight: "from-[#8b6a3e]/20 to-transparent",
+    spineLine: "bg-[#a58b64]/35",
+    veil: "bg-[#e9dec9]/70",
+    title: "text-[#3d3020]",
+    subtitle: "text-[#75634a]",
+  };
+  const readerControlClass = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
 
   if (!loaded) {
-    return <main className="mx-auto min-h-screen max-w-4xl p-8">Loading book...</main>;
+    return (
+      <main className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-3 p-8 text-slate-100">
+        <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-blue-400" />
+        <p className="text-sm text-slate-300">Loading book...</p>
+      </main>
+    );
   }
 
   if (!work) {
-    return <main className="mx-auto min-h-screen max-w-4xl p-8"><p role="alert" className="text-red-600">{error}</p></main>;
+    return (
+      <main className="mx-auto min-h-screen max-w-4xl p-8 text-slate-100">
+        <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-5 text-rose-200">{error}</p>
+      </main>
+    );
   }
 
   if (readerMode) {
     if (!currentPage) {
       return (
-        <main className={`min-h-screen p-6 ${readerCanvas}`}>
-          <Link href={`/works/${work.id}`} className="font-medium text-blue-700 hover:underline">← Back to book</Link>
-          <p role="alert" className="mx-auto mt-12 max-w-xl rounded-xl bg-white p-6 text-center text-slate-700">
-            {error || "This book does not have any readable pages yet."}
-          </p>
+        <main className="relative min-h-screen overflow-hidden bg-[#050d19] p-6 text-slate-100">
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="absolute -left-40 -top-40 h-[32rem] w-[32rem] rounded-full bg-blue-700/20 blur-[130px]" />
+            <div className="absolute -right-32 bottom-0 h-[28rem] w-[28rem] rounded-full bg-cyan-500/10 blur-[130px]" />
+          </div>
+          <div className="relative mx-auto max-w-3xl">
+            <Link href={`/works/${work.id}`} className="text-sm font-semibold text-blue-300 transition hover:text-blue-200">
+              ← Book details
+            </Link>
+            <div className="mt-10 rounded-[2rem] border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_36px_90px_-40px_rgba(0,0,0,0.95)] backdrop-blur">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+                  <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+                </svg>
+              </span>
+              <p role="alert" className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-300">
+                {error || (externalRecord
+                  ? "This is a metadata-only catalog record. It does not have readable pages in ReadIt yet."
+                  : "This book does not have any readable pages yet.")}
+              </p>
+              <Link
+                href={`/works/${work.id}`}
+                className="mt-6 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+              >
+                Back to book details
+              </Link>
+            </div>
+          </div>
         </main>
       );
     }
 
     return (
-      <main className={`min-h-screen ${readerCanvas}`}>
-        <header className={`sticky top-0 z-10 border-b ${readerToolbar} shadow-sm`}>
-          <div className="mx-auto grid max-w-screen-2xl grid-cols-[auto_1fr_auto] items-center gap-3 px-3 py-3 sm:px-6">
-            <Link href={`/works/${work.id}`} className="whitespace-nowrap text-sm font-semibold text-blue-700 hover:underline">
-              ← Book details
-            </Link>
-            <div className="min-w-0 text-center">
-              <p className="truncate text-sm font-semibold">{chapterTitle || `Chapter ${chapters.findIndex((chapter) => chapter.id === currentPage.chapter_id) + 1}`}</p>
-              <p className="truncate text-xs opacity-70">{work.title} · Page {pageIndex + 1} of {pages.length}</p>
+      <main className="relative min-h-screen overflow-hidden bg-[#050d19] text-slate-100">
+        <div className="pointer-events-none fixed inset-0 overflow-hidden">
+          <div className="absolute -left-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-blue-700/20 blur-[130px]" />
+          <div className="absolute -right-32 top-1/3 h-[30rem] w-[30rem] rounded-full bg-cyan-500/10 blur-[130px]" />
+          <div className="absolute bottom-[-18rem] left-1/3 h-[30rem] w-[30rem] rounded-full bg-indigo-600/10 blur-[130px]" />
+          <div
+            className="absolute inset-0 opacity-[0.14]"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.12) 1px, transparent 1px)",
+              backgroundSize: "64px 64px",
+            }}
+          />
+        </div>
+
+        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#06111f]/90 shadow-[0_22px_50px_-34px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Link
+                href={`/works/${work.id}`}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-blue-300 transition hover:text-blue-200"
+              >
+                <span aria-hidden="true">←</span>
+                <span className="hidden sm:inline">Book details</span>
+              </Link>
+              <span aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
+              <span className="hidden items-center gap-2 sm:inline-flex">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 text-white shadow-[0_8px_20px_-8px_rgba(59,130,246,0.95)]">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+                    <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+                  </svg>
+                </span>
+                <span className="text-base font-black tracking-tight text-white">
+                  Read<span className="text-blue-400">It</span>
+                </span>
+              </span>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button type="button" onClick={() => setFontSize((size) => Math.max(0, size - 1))} disabled={fontSize === 0}
-                aria-label="Decrease font size" className="rounded border border-current/30 px-2 py-1 disabled:opacity-40">A−</button>
-              <button type="button" onClick={() => setFontSize((size) => Math.min(fontSizes.length - 1, size + 1))} disabled={fontSize === fontSizes.length - 1}
-                aria-label="Increase font size" className="rounded border border-current/30 px-2 py-1 disabled:opacity-40">A+</button>
-              <select aria-label="Reader theme" value={theme} onChange={(event) => setTheme(event.target.value as typeof theme)}
-                className="rounded border border-current/30 bg-transparent px-2 py-1">
-                <option value="light">Light</option>
-                <option value="sepia">Sepia</option>
-                <option value="dark">Dark</option>
-              </select>
-              <button type="button" onClick={() => void saveSelectedQuote()}
+
+            <div className="order-3 w-full min-w-0 text-center sm:order-none sm:w-auto sm:flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-blue-300">Preview</p>
+              <p className="truncate text-sm font-semibold text-white">
+                {work.title}
+                <span className="font-normal text-slate-400"> · Page {pageIndex + 1} of {pages.length}</span>
+              </p>
+            </div>
+
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+              <div className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setFontSize((size) => Math.max(0, size - 1))}
+                  disabled={fontSize === 0}
+                  aria-label="Decrease font size"
+                  title="Decrease font size"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-xs font-bold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  A−
+                </button>
+                <span aria-hidden="true" className="h-5 w-px bg-white/10" />
+                <button
+                  type="button"
+                  onClick={() => setFontSize((size) => Math.min(fontSizes.length - 1, size + 1))}
+                  disabled={fontSize === fontSizes.length - 1}
+                  aria-label="Increase font size"
+                  title="Increase font size"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sm font-bold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  A+
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void saveSelectedQuote()}
                 title="Select text on the page, then save it to My Library"
-                className="rounded-lg border border-current/20 px-3 py-2 text-sm font-semibold hover:bg-black/5">
-                Save quote
+                className={readerControlClass}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z" />
+                </svg>
+                <span className="hidden md:inline">Save quote</span>
               </button>
+
               {work.tts_allowed && (
                 <button
                   type="button"
                   onClick={toggleSpeech}
                   aria-label={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
                   aria-pressed={speechPlayback === "playing"}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white hover:bg-blue-800"
+                  title={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 text-xs font-bold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.95)] transition hover:from-blue-500 hover:to-blue-400"
                 >
-                  {speechPlayback === "playing" ? "Pause" : speechPlayback === "paused" ? "Resume" : "Play"}
+                  {speechPlayback === "playing" ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                      <rect x="7" y="5" width="3.5" height="14" rx="1" />
+                      <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                      <path d="m8 5 11 7-11 7V5Z" />
+                    </svg>
+                  )}
+                  <span className="hidden sm:inline">{speechPlayback === "playing" ? "Pause" : speechPlayback === "paused" ? "Resume" : "Play"}</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setSerifText((current) => !current)}
+                aria-label={serifText ? "Switch to sans-serif text" : "Switch to serif text"}
+                title={serifText ? "Switch to sans-serif text" : "Switch to serif text"}
+                className={readerControlClass}
+              >
+                <span className={`text-base leading-none ${serifText ? "font-sans" : "font-serif"}`}>Aa</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReaderTheme((current) => current === "night" ? "warm" : "night")}
+                aria-label={readerTheme === "night" ? "Switch to warm page theme" : "Switch to night page theme"}
+                title={readerTheme === "night" ? "Switch to warm page theme" : "Switch to night page theme"}
+                className={readerControlClass}
+              >
+                {readerTheme === "night" ? (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2.5v2M12 19.5v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.5 12h2M19.5 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4" />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                className={readerControlClass}
+              >
+                {isFullscreen ? (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                  </svg>
+                ) : (
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  </svg>
+                )}
+              </button>
             </div>
           </div>
         </header>
 
-        {error && <p role="alert" className="mx-auto mt-4 max-w-5xl px-4 text-red-700">{error}</p>}
-        {notice && <p role="status" className="mx-auto mt-4 max-w-5xl px-4 text-emerald-700">{notice}</p>}
+        {(error || notice) && (
+          <div className="relative mx-auto mt-4 flex max-w-5xl flex-col gap-2 px-3 sm:px-6">
+            {error && (
+              <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 backdrop-blur">
+                {notice}
+              </p>
+            )}
+          </div>
+        )}
 
-        <div className="mx-auto flex min-h-[calc(100vh-4.5rem)] max-w-screen-2xl items-stretch gap-2 px-2 py-4 sm:gap-4 sm:px-6 sm:py-6">
+        <div className="relative mx-auto flex max-w-[1500px] items-center gap-2 px-2 py-5 sm:gap-4 sm:px-6 sm:py-8">
           <button
             type="button"
-            onClick={() => { stopSpeech(); setPageIndex((index) => Math.max(0, index - 1)); }}
-            disabled={pageIndex === 0}
+            onClick={() => turnPage("previous")}
+            disabled={pageIndex === 0 || pageTurnDirection !== null}
             aria-label="Previous page"
-            className="self-center rounded-full p-2 text-3xl text-slate-600 transition hover:bg-black/5 disabled:opacity-25 sm:p-3"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-2xl text-slate-300 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.9)] transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-25 sm:flex"
           >
             ‹
           </button>
 
-          <section aria-label={`Reading ${work.title}`} className={`flex min-h-[78vh] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/70 shadow-xl ${readerTheme}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-current/10 px-6 py-4 sm:px-10">
-              <h1 className="font-serif text-lg font-semibold">{chapterTitle || `Chapter ${chapters.findIndex((chapter) => chapter.id === currentPage.chapter_id) + 1}`}</h1>
-              <span className="text-xs opacity-60">ReadIt · {work.title}</span>
-            </div>
+          <section
+            aria-label={`Reading ${work.title}`}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                turnPage("next");
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                turnPage("previous");
+              }
+            }}
+            onTouchStart={(event) => {
+              const touch = event.changedTouches[0];
+              touchStart.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              if (!start) return;
+              const touch = event.changedTouches[0];
+              const deltaX = touch.clientX - start.x;
+              const deltaY = touch.clientY - start.y;
+              if (Math.abs(deltaX) > 80 && Math.abs(deltaX) > Math.abs(deltaY) * 1.4) {
+                turnPage(deltaX < 0 ? "next" : "previous");
+              }
+            }}
+            tabIndex={0}
+            className="relative min-w-0 flex-1 rounded-[2rem] outline-none [perspective:1800px] focus-visible:ring-2 focus-visible:ring-blue-400/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#050d19]"
+          >
+            <div className="relative overflow-hidden rounded-[1.9rem] border border-white/10 bg-gradient-to-b from-[#0e2340] via-[#0a1a30] to-[#071426] p-2 shadow-[0_44px_110px_-38px_rgba(0,0,0,0.98)] [animation:readit-book-open_760ms_ease-out] sm:p-3">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1 h-px bg-gradient-to-r from-transparent via-blue-300/40 to-transparent" />
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-8 left-1 w-1 rounded-full bg-gradient-to-b from-transparent via-blue-400/25 to-transparent" />
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-8 right-1 w-1 rounded-full bg-gradient-to-b from-transparent via-cyan-300/20 to-transparent" />
 
-            {speechPlayback !== "idle" && (
-              <p role="status" className="px-8 pt-4 text-sm opacity-70">
-                {speechPlayback === "playing" ? "Narration playing" : "Narration paused"}
-              </p>
-            )}
+              <div className={`relative grid min-h-[68vh] overflow-hidden rounded-[1.25rem] border ${readerThemeClasses.border} ${readerThemeClasses.spread} md:grid-cols-2`}>
+                <div
+                  key={`left-${pageIndex}`}
+                  className={`relative hidden min-w-0 flex-col overflow-hidden px-8 py-9 md:flex lg:px-11 lg:py-11 ${
+                    pageTurnDirection === "previous"
+                      ? "reader-page-open-previous"
+                      : pageTurnDirection === "next"
+                        ? "reader-page-fade"
+                        : ""
+                  } ${readerThemeClasses.leftPage}`}
+                >
+                  {pageTurnDirection === "previous" && (
+                    <span aria-hidden="true" className="reader-page-sheen reader-page-sheen-previous z-10" />
+                  )}
+                  <div className={`flex items-center justify-between gap-3 border-b pb-3 ${readerThemeClasses.divider}`}>
+                    <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${readerThemeClasses.muted}`}>
+                      {facingPage ? (facingChapterTitle || `Chapter ${Math.max(1, currentChapterNumber - 1)}`) : "ReadIt edition"}
+                    </p>
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${readerThemeClasses.dot}`} />
+                  </div>
 
-            <article
-              className={`mx-auto min-h-[62vh] w-full flex-1 px-7 py-8 leading-8 sm:px-12 sm:py-10 md:columns-2 md:gap-16 lg:px-16 ${fontSizes[fontSize]}`}
-              style={{ columnRule: "1px solid rgba(148, 163, 184, 0.3)" }}
-            >
-              {pageText || "This page has no readable text."}
-            </article>
+                  {facingPage ? (
+                    <article className={`mt-6 flex-1 whitespace-pre-wrap leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}>
+                      {facingPageText || "This page has no readable text."}
+                    </article>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
+                      <span className={`flex h-12 w-12 items-center justify-center rounded-2xl border ${readerThemeClasses.border} ${readerThemeClasses.accent}`}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+                          <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+                        </svg>
+                      </span>
+                      <p className={`mt-6 font-serif text-3xl font-bold leading-tight ${readerThemeClasses.title}`}>{work.title}</p>
+                      {work.author_display && (
+                        <p className={`mt-3 font-serif text-sm italic ${readerThemeClasses.subtitle}`}>{work.author_display}</p>
+                      )}
+                      <span aria-hidden="true" className={`mt-6 h-px w-16 ${readerThemeClasses.spineLine}`} />
+                      <p className={`mt-4 text-[10px] font-bold uppercase tracking-[0.24em] ${readerThemeClasses.muted}`}>ReadIt edition</p>
+                    </div>
+                  )}
 
-            <div className="flex items-center justify-between border-t border-current/10 px-6 py-4 sm:px-10">
-              <button type="button" onClick={() => { stopSpeech(); setPageIndex((index) => Math.max(0, index - 1)); }}
-                disabled={pageIndex === 0} className="rounded-lg border border-current/20 px-4 py-2 text-sm disabled:opacity-35">
-                Previous
-              </button>
-              <span className="text-xs opacity-60">Page {pageIndex + 1} of {pages.length}</span>
-              <button type="button" onClick={() => { stopSpeech(); setPageIndex((index) => Math.min(pages.length - 1, index + 1)); }}
-                disabled={pageIndex === pages.length - 1} className="rounded-lg border border-current/20 px-4 py-2 text-sm disabled:opacity-35">
-                Next
-              </button>
+                  <div className={`mt-6 flex items-center justify-between border-t pt-3 text-[11px] font-medium ${readerThemeClasses.divider} ${readerThemeClasses.muted}`}>
+                    <span>{facingPage ? "ReadIt" : ""}</span>
+                    <span>{facingPage ? pageIndex : ""}</span>
+                  </div>
+                </div>
+
+                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-10 -translate-x-1/2 md:block">
+                  <div className={`absolute inset-y-0 left-0 w-5 bg-gradient-to-r ${readerThemeClasses.spineLeft}`} />
+                  <div className={`absolute inset-y-0 right-0 w-5 bg-gradient-to-l ${readerThemeClasses.spineRight}`} />
+                  <div className={`absolute inset-y-4 left-1/2 w-px -translate-x-1/2 ${readerThemeClasses.spineLine}`} />
+                </div>
+
+                <div
+                  key={`right-${pageIndex}`}
+                  className={`relative flex min-w-0 flex-col overflow-hidden px-6 py-8 sm:px-9 sm:py-10 lg:px-11 lg:py-11 ${
+                    pageTurnDirection === "next"
+                      ? "reader-page-open-next"
+                      : pageTurnDirection === "previous"
+                        ? "reader-page-fade"
+                        : ""
+                  } ${readerThemeClasses.rightPage}`}
+                >
+                  {pageTurnDirection === "next" && (
+                    <span aria-hidden="true" className="reader-page-sheen reader-page-sheen-next z-10" />
+                  )}
+                  <div className={`flex items-start justify-between gap-3 border-b pb-3 ${readerThemeClasses.divider}`}>
+                    <h1 className={`font-serif text-sm font-bold ${readerThemeClasses.heading}`}>
+                      {chapterTitle || `Chapter ${currentChapterNumber}`}
+                    </h1>
+                    <span className={`max-w-[45%] truncate text-right text-xs ${readerThemeClasses.muted}`}>{work.title}</span>
+                  </div>
+
+                  {speechPlayback !== "idle" && (
+                    <p role="status" className={`mt-3 inline-flex items-center gap-2 text-xs ${readerThemeClasses.muted}`}>
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 animate-pulse rounded-full ${readerThemeClasses.dot}`} />
+                      {speechPlayback === "playing" ? "Narration playing" : "Narration paused"}
+                    </p>
+                  )}
+
+                  <article
+                    className={`relative z-[1] mt-5 flex-1 whitespace-pre-wrap leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}
+                  >
+                    {pageText || "This page has no readable text."}
+                  </article>
+
+                  <div className={`mt-6 flex items-center justify-between border-t pt-3 text-[11px] font-medium ${readerThemeClasses.divider} ${readerThemeClasses.muted}`}>
+                    <span>{pageIndex + 1}</span>
+                    <span className="hidden text-[10px] uppercase tracking-[0.2em] sm:inline">ReadIt</span>
+                  </div>
+                </div>
+
+                {pageTurnDirection && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 z-20 rounded-[1.25rem] ${readerThemeClasses.veil} [animation:readit-page-veil_480ms_ease-out_forwards]`}
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 px-2 pb-1 pt-3 sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => turnPage("previous")}
+                  disabled={pageIndex === 0 || pageTurnDirection !== null}
+                  className="inline-flex min-w-24 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <span aria-hidden="true">←</span>
+                  Previous
+                </button>
+
+                <div className="order-first w-full text-center sm:order-none sm:w-auto">
+                  <p aria-live="polite" className="text-xs font-semibold text-slate-300">
+                    Page {pageIndex + 1} of {pages.length}
+                  </p>
+                  <div className="mx-auto mt-1.5 h-1 w-40 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500"
+                      style={{ width: `${((pageIndex + 1) / pages.length) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => turnPage("next")}
+                  disabled={pageIndex === pages.length - 1 || pageTurnDirection !== null}
+                  className="inline-flex min-w-24 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  Next
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
             </div>
           </section>
 
           <button
             type="button"
-            onClick={() => { stopSpeech(); setPageIndex((index) => Math.min(pages.length - 1, index + 1)); }}
-            disabled={pageIndex === pages.length - 1}
+            onClick={() => turnPage("next")}
+            disabled={pageIndex === pages.length - 1 || pageTurnDirection !== null}
             aria-label="Next page"
-            className="self-center rounded-full p-2 text-3xl text-slate-600 transition hover:bg-black/5 disabled:opacity-25 sm:p-3"
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-2xl text-slate-300 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.9)] transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-25 sm:flex"
           >
             ›
           </button>
@@ -654,18 +1317,15 @@ function WorkReaderContent() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl bg-[#f7f4ee] px-4 py-6 sm:px-8 sm:py-8">
-      <Link href="/search" className="text-sm font-medium text-blue-700 hover:underline">← Back to books</Link>
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
+      <Link href="/search" className="text-sm font-medium text-blue-300 transition hover:text-blue-200 hover:underline">← Back to books</Link>
 
-      {error && <p role="alert" className="mb-4 text-red-600">{error}</p>}
-      {notice && <p role="status" className="mb-4 text-green-700">{notice}</p>}
+      {error && <p role="alert" className="mb-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</p>}
+      {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{notice}</p>}
 
-      <section className="mt-5 grid gap-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
+      <section className="mt-5 grid gap-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
         <div>
-          <div
-            className="relative mx-auto aspect-[2/3] w-full max-w-sm overflow-hidden rounded-xl bg-gradient-to-br from-amber-100 via-orange-200 to-slate-400 shadow-md"
-            style={work.cover_gradient ? { backgroundImage: work.cover_gradient } : undefined}
-          >
+          <div className="relative mx-auto aspect-[2/3] w-full max-w-sm overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-lg shadow-slate-950/40 ring-1 ring-white/10">
             {work.cover_url ? (
               <Image
                 src={work.cover_url}
@@ -677,17 +1337,22 @@ function WorkReaderContent() {
                 priority
               />
             ) : (
-              <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-amber-100 via-orange-200 to-slate-500 p-6 text-slate-900">
-                <span className="text-xs font-semibold uppercase tracking-[0.2em]">ReadIt</span>
+              <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 p-6 text-white/90">
+                <span className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-100/80">ReadIt</span>
                 <div>
-                  <p className="font-serif text-3xl font-bold leading-tight">{work.title}</p>
-                  {work.author_display && <p className="mt-3 text-sm font-medium">{work.author_display}</p>}
+                  <p className="font-serif text-3xl font-bold leading-tight text-white/90">{work.title}</p>
+                  {work.author_display && <p className="mt-3 text-sm font-medium text-blue-100/80">{work.author_display}</p>}
                 </div>
               </div>
             )}
           </div>
+          {work.cover_attribution && (
+            <p className="mt-2 text-center text-[11px] leading-4 text-slate-500">
+              Cover: {work.cover_attribution}
+            </p>
+          )}
           {work.demo ? (
-            <p className="mt-4 rounded-xl border border-stone-200 bg-white px-4 py-3 text-center text-sm font-medium text-slate-600">
+            <p className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-center text-sm font-medium text-slate-300">
               Sample book · {work.like_count} sample likes
             </p>
           ) : (
@@ -695,139 +1360,520 @@ function WorkReaderContent() {
               type="button"
               onClick={toggleLike}
               disabled={ownWork}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3 font-semibold text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 font-semibold text-slate-200 transition hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span aria-hidden="true" className={liked ? "text-rose-600" : ""}>{liked ? "♥" : "♡"}</span>
+              <span aria-hidden="true" className={liked ? "text-rose-400" : "text-slate-400"}>{liked ? "♥" : "♡"}</span>
               {liked ? "Liked" : "Like this book"}
-              <span className="text-sm font-normal text-slate-500">· {work.like_count} likes</span>
+              <span className="text-sm font-normal text-slate-400">· {work.like_count} likes</span>
             </button>
           )}
         </div>
 
         <div className="flex flex-col">
           <div>
-            {work.section && (
-              <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium capitalize text-emerald-800">
-                {work.section}
-              </span>
-            )}
-            <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{work.title}</h1>
-            {work.author_display && <p className="mt-2 text-base text-slate-600">by {work.author_display}</p>}
-            {work.demo && <p className="mt-3 text-xs font-medium text-amber-800">Development sample preview</p>}
-            <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-rose-700">
+            <div className="flex flex-wrap items-center gap-2">
+              {work.section && (
+                <span className="inline-flex rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium capitalize text-emerald-200">
+                  {work.section === "novels" ? "Community" : work.section === "education" ? "Learning" : work.section === "samples" ? "Sample preview" : work.section}
+                </span>
+              )}
+              {externalRecord && (
+                <span className="inline-flex rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-200">
+                  {externalSourceLabel} catalog record
+                </span>
+              )}
+            </div>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-100 sm:text-4xl">{work.title}</h1>
+            {work.author_display && <p className="mt-2 text-base text-slate-400">by {work.author_display}</p>}
+            {work.demo && <p className="mt-3 text-xs font-medium text-amber-300">Development sample preview</p>}
+            <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-rose-300">
               <span aria-hidden="true">♥</span>
               {work.like_count} {work.like_count === 1 ? "like" : "likes"}{work.demo ? " (sample)" : ""}
             </p>
           </div>
 
-          {pages.length > 0 ? (
+          {externalRecord ? (
+            <div className="mt-6 rounded-xl border border-blue-400/20 bg-blue-500/10 p-4 text-sm text-blue-200">
+              <p className="font-semibold text-blue-100">Metadata-only catalog record</p>
+              <p className="mt-1 leading-6 text-blue-200/80">
+                This book was imported from {externalSourceLabel}. It does not include readable chapters
+                in ReadIt; you can still save it to shelves, rate it, and open the source record for reference.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {work.external_url && (
+                  <a
+                    href={work.external_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-blue-400/30 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-100 transition hover:bg-blue-500/25"
+                  >
+                    View source record
+                  </a>
+                )}
+                <Link
+                  href="/search"
+                  className="rounded-lg border border-blue-400/30 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-100 transition hover:bg-blue-500/25"
+                >
+                  Find another edition
+                </Link>
+              </div>
+            </div>
+          ) : pages.length > 0 ? (
             <Link
               href={`/works/${work.id}/read`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-orange-600 px-6 py-3 text-center font-semibold text-white shadow-sm transition hover:bg-orange-700"
+              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-6 py-3 text-center font-semibold text-white shadow-[0_18px_40px_-20px_rgba(37,99,235,0.9)] transition hover:from-blue-500 hover:to-blue-400"
             >
               Read book
             </Link>
           ) : (
-            <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The reader is not available for this book yet.</p>
+            <p className="mt-6 rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">The reader is not available for this book yet.</p>
           )}
 
-          <nav aria-label="Book details" className="mt-8 flex flex-wrap gap-5 border-b border-stone-200 text-sm">
-            <a href="#description" className="border-b-2 border-orange-600 pb-3 font-semibold text-orange-700">Description</a>
-            <a href="#reviews" className="pb-3 text-slate-600 hover:text-slate-900">Reviews</a>
+          <nav aria-label="Book details" className="mt-8 flex flex-wrap gap-5 border-b border-white/10 text-sm">
+            <a href="#description" className="border-b-2 border-blue-500 pb-3 font-semibold text-blue-300">Description</a>
+            {workAuthors.length > 0 && (
+              <a href="#authors" className="pb-3 text-slate-400 transition hover:text-slate-100">Authors</a>
+            )}
+            <a href="#catalog-links" className="pb-3 text-slate-400 transition hover:text-slate-100">Editions &amp; links</a>
+            <a href="#reviews" className="pb-3 text-slate-400 transition hover:text-slate-100">Reviews</a>
           </nav>
 
           <section id="description" className="pt-5">
             <h2 className="sr-only">Description</h2>
-            <p className="whitespace-pre-wrap leading-relaxed text-slate-700">
+            <p className="whitespace-pre-wrap leading-relaxed text-slate-300">
               {work.description || "No description has been added for this book yet."}
             </p>
           </section>
 
-          <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-[#f8f7f4] p-4">
-              <dt className="text-xs text-slate-500">Pages</dt>
-              <dd className="mt-1 font-semibold text-slate-900">{pages.length || "—"}</dd>
+          {externalRecord && work.subjects && work.subjects.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Subjects</h3>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {work.subjects.slice(0, 12).map((subject) => (
+                  <span key={subject} className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs text-slate-300">
+                    {subject}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="rounded-xl bg-[#f8f7f4] p-4">
-              <dt className="text-xs text-slate-500">Chapters</dt>
-              <dd className="mt-1 font-semibold text-slate-900">{chapters.length || "—"}</dd>
-            </div>
-            <div className="rounded-xl bg-[#f8f7f4] p-4">
-              <dt className="text-xs text-slate-500">Reading</dt>
-              <dd className="mt-1 font-semibold text-slate-900">{work.tts_allowed ? "Text and audio" : "Text"}</dd>
-            </div>
-          </dl>
+          )}
+
+          {externalRecord ? (
+            <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Published</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{work.published_year ?? "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Publisher</dt>
+                <dd className="mt-1 break-words font-semibold text-slate-100">{work.publisher || "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Pages</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{work.page_count ?? "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Language</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{work.language || "—"}</dd>
+              </div>
+              {(work.isbn_13 || work.isbn_10) && (
+                <div className="col-span-2 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 sm:col-span-1">
+                  <dt className="text-xs text-slate-400">ISBN</dt>
+                  <dd className="mt-1 break-all font-semibold text-slate-100">{work.isbn_13 || work.isbn_10}</dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Pages</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{pages.length || "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Chapters</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{chapters.length || "—"}</dd>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <dt className="text-xs text-slate-400">Reading</dt>
+                <dd className="mt-1 font-semibold text-slate-100">{work.tts_allowed ? "Text and audio" : "Text"}</dd>
+              </div>
+            </dl>
+          )}
+
+          {workAuthors.length > 0 && (
+            <section id="authors" className="mt-6 scroll-mt-24 border-t border-white/10 pt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                {workAuthors.length === 1 ? "Author" : "Authors"}
+              </h3>
+              <ul className="mt-3 space-y-4">
+                {workAuthors.map((link) => {
+                  const author = link.author;
+                  const authorSource = author.external_source;
+                  const authorExternalId = author.external_id;
+                  const authorHref = (authorSource === "openlibrary" || authorSource === "googlebooks") && authorExternalId
+                    ? `/authors/${authorSource}/${encodeURIComponent(authorExternalId)}`
+                    : null;
+                  const dates = [author.birth_date, author.death_date].filter(Boolean).join(" – ");
+                  return (
+                    <li key={`${author.id}-${link.role}`} className="flex gap-4 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                      <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 text-lg font-bold text-white ring-1 ring-white/10">
+                        <span aria-hidden="true">{author.name.trim().charAt(0).toUpperCase() || "?"}</span>
+                        {author.photo_url && (
+                          <Image
+                            src={author.photo_url}
+                            alt={`Portrait of ${author.name}`}
+                            fill
+                            unoptimized
+                            sizes="56px"
+                            className="object-cover"
+                            onError={(event) => {
+                              event.currentTarget.style.display = "none";
+                            }}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="flex flex-wrap items-center gap-2 text-sm">
+                          {authorHref ? (
+                            <Link href={authorHref} className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+                              {author.name}
+                            </Link>
+                          ) : (
+                            <span className="font-semibold text-slate-100">{author.name}</span>
+                          )}
+                          {link.role && link.role !== "author" && (
+                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                              {link.role}
+                            </span>
+                          )}
+                        </p>
+                        {dates && <p className="mt-0.5 text-xs text-slate-500">{dates}</p>}
+                        {author.bio && (
+                          <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">{author.bio}</p>
+                        )}
+                        <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+                          {authorHref && (
+                            <Link href={authorHref} className="text-blue-300 transition hover:text-blue-200 hover:underline">
+                              View author profile
+                            </Link>
+                          )}
+                          {author.website && isHttpUrl(author.website) && (
+                            <a
+                              href={author.website}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-300 transition hover:text-blue-200 hover:underline"
+                            >
+                              Website
+                            </a>
+                          )}
+                          {author.wikidata_id && (
+                            <a
+                              href={`https://www.wikidata.org/wiki/${encodeURIComponent(author.wikidata_id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-300 transition hover:text-blue-200 hover:underline"
+                            >
+                              Wikidata
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </div>
       </section>
 
-      <section id="reviews" className="mt-8 scroll-mt-24 rounded-2xl border bg-white p-6">
+      <section id="catalog-links" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
+        <div>
+          <h2 className="text-xl font-bold text-slate-100">Editions and trusted links</h2>
+          <p className="mt-1 text-sm text-slate-400">ReadIt links to external providers; it does not host books from these destinations.</p>
+        </div>
+
+        {catalogError && (
+          <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            {catalogError}
+          </p>
+        )}
+        {catalogNotice && (
+          <p role="status" className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            {catalogNotice}
+          </p>
+        )}
+
+        <div className="mt-6">
+          <h3 className="font-semibold text-slate-100">Available editions</h3>
+          {editions.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-400">No additional editions have been added to this record yet.</p>
+          ) : (
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+              {editions.map((edition) => {
+                const details = [edition.publisher, edition.published_year, edition.format]
+                  .filter(Boolean)
+                  .join(" · ");
+                const isbn = edition.isbn_13 || edition.isbn_10;
+                return (
+                  <li key={edition.id} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                    <div className="flex gap-3">
+                      {edition.cover_url && (
+                        <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-md bg-slate-900 ring-1 ring-white/10">
+                          <Image
+                            src={edition.cover_url}
+                            alt={`Cover of ${edition.title}`}
+                            fill
+                            unoptimized
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-100">
+                          {edition.title}
+                          {edition.subtitle && <span className="font-normal text-slate-300">: {edition.subtitle}</span>}
+                        </h4>
+                        {details && <p className="mt-1 text-sm text-slate-400">{details}</p>}
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                          {isbn && <span>ISBN: {isbn}</span>}
+                          {edition.page_count && <span>{edition.page_count} pages</span>}
+                          {edition.language && <span>{edition.language}</span>}
+                        </div>
+                        {edition.cover_attribution && (
+                          <p className="mt-2 text-[11px] leading-4 text-slate-500">Cover: {edition.cover_attribution}</p>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="mt-7 border-t border-white/10 pt-5">
+          <h3 className="font-semibold text-slate-100">Read, find at a library, or buy</h3>
+          {sortedBookLinks.length === 0 && !externalRecord ? (
+            <p className="mt-2 text-sm text-slate-400">No curated reading, library, or purchase links are available yet.</p>
+          ) : (
+            <div className="mt-4 grid gap-5 sm:grid-cols-3">
+              {bookLinkTypes.map((linkTypeOption) => {
+                const links = sortedBookLinks.filter((link) => link.type === linkTypeOption.value);
+                const showGeneratedRead = externalRecord && linkTypeOption.value === "read";
+                const showUnavailable = externalRecord && linkTypeOption.value !== "read" && links.length === 0;
+                if (links.length === 0 && !showGeneratedRead && !showUnavailable) return null;
+                return (
+                  <div key={linkTypeOption.value}>
+                    <h4 className="text-sm font-semibold text-slate-300">{linkTypeOption.label}</h4>
+                    <ul className="mt-2 space-y-2">
+                      {links.map((link) => (
+                        <li key={link.id} className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-w-0 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                          >
+                            <span className="block break-words">{link.label || link.provider}</span>
+                            {link.label && <span className="mt-0.5 block text-xs font-normal text-slate-500">{link.provider}</span>}
+                          </a>
+                          {isModerator && (
+                            <span className="flex shrink-0 gap-2">
+                              <button type="button" onClick={() => editBookLink(link)} className="text-xs font-medium text-slate-300 hover:text-white">
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void removeBookLink(link)}
+                                disabled={removingLinkId === link.id}
+                                className="text-xs font-medium text-rose-300 hover:text-rose-200 disabled:opacity-50"
+                              >
+                                {removingLinkId === link.id ? "Removing..." : "Remove"}
+                              </button>
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                      {showGeneratedRead && (
+                        <li className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                          {externalReadUrl ? (
+                            <a
+                              href={externalReadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block min-w-0 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                            >
+                              <span className="block break-words">Read on {externalSourceLabel}</span>
+                              <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                                Opens the {externalSourceLabel} record in a new tab
+                              </span>
+                            </a>
+                          ) : (
+                            <>
+                              <p className="text-sm font-medium text-slate-500">Not available</p>
+                              <p className="mt-0.5 text-xs text-slate-500">No verified reading link is available for this record yet.</p>
+                            </>
+                          )}
+                        </li>
+                      )}
+                      {showUnavailable && (
+                        <li className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                          <p className="text-sm font-medium text-slate-500">Not available</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            No verified {linkTypeOption.label.toLowerCase()} link is available for this record yet.
+                          </p>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {isModerator && (
+          <details className="mt-6 rounded-xl border border-blue-400/20 bg-blue-500/[0.06] p-4">
+            <summary className="cursor-pointer font-semibold text-blue-200">
+              {editingLinkId ? "Edit curated link" : "Moderator: manage curated links"}
+            </summary>
+            <form onSubmit={saveBookLink} className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-medium text-slate-200">
+                Link type
+                <select
+                  value={linkType}
+                  onChange={(event) => {
+                    const selectedType = bookLinkTypes.find((option) => option.value === event.target.value);
+                    if (selectedType) setLinkType(selectedType.value);
+                  }}
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                >
+                  {bookLinkTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium text-slate-200">
+                Provider
+                <input
+                  value={linkProvider}
+                  onChange={(event) => setLinkProvider(event.target.value)}
+                  maxLength={80}
+                  required
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  placeholder="Library or provider name"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium text-slate-200 sm:col-span-2">
+                Destination URL
+                <input
+                  type="url"
+                  value={linkUrl}
+                  onChange={(event) => setLinkUrl(event.target.value)}
+                  maxLength={1000}
+                  required
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  placeholder="https://"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium text-slate-200 sm:col-span-2">
+                Display label (optional)
+                <input
+                  value={linkLabel}
+                  onChange={(event) => setLinkLabel(event.target.value)}
+                  maxLength={200}
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  placeholder="For example, Read the publisher's preview"
+                />
+              </label>
+              <div className="flex flex-wrap gap-3 sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={savingLink}
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 font-semibold text-white transition hover:from-blue-500 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingLink ? "Saving..." : editingLinkId ? "Save link" : "Add link"}
+                </button>
+                {editingLinkId && (
+                  <button type="button" onClick={resetBookLinkForm} className="rounded-xl border border-white/10 px-5 py-2.5 font-medium text-slate-300 transition hover:bg-white/[0.06]">
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+            </form>
+          </details>
+        )}
+      </section>
+
+      <section id="reviews" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold">Reader feedback</h2>
-            <p className="mt-1 text-sm text-gray-600">
+            <h2 className="text-xl font-bold text-slate-100">Reader feedback</h2>
+            <p className="mt-1 text-sm text-slate-400">
               {Number(work.rating_avg).toFixed(1)} / 5 ({work.rating_count} ratings)
             </p>
           </div>
         </div>
 
         {work.demo ? (
-          <p className="mt-5 text-sm text-slate-600">This sample is for preview only. Likes, ratings, and reviews are not saved.</p>
+          <p className="mt-5 text-sm text-slate-400">This sample is for preview only. Likes, ratings, and reviews are not saved.</p>
         ) : ownWork ? (
-          <p className="mt-5 text-sm text-gray-600">Authors cannot like or review their own work.</p>
+          <p className="mt-5 text-sm text-slate-400">Authors cannot like or review their own work.</p>
         ) : userId ? (
-          <div className="mt-6 grid gap-3 border-t pt-5">
-            {!verified && <p className="text-sm text-amber-700">Verify your email before rating or reviewing.</p>}
-            <label className="grid max-w-xs gap-1 text-sm font-medium">
+          <div className="mt-6 grid gap-3 border-t border-white/10 pt-5">
+            {!verified && <p className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Verify your email before rating or reviewing.</p>}
+            <label className="grid max-w-xs gap-1.5 text-sm font-semibold text-slate-200">
               Your rating
               <select value={rating} onChange={(event) => setRating(Number(event.target.value))}
-                className="rounded-lg border p-2">
+                className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15">
                 {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} star{value === 1 ? "" : "s"}</option>)}
               </select>
             </label>
-            <label className="grid gap-1 text-sm font-medium">
+            <label className="grid gap-1.5 text-sm font-semibold text-slate-200">
               Review (optional)
               <textarea value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={5000} rows={4}
-                className="rounded-lg border p-3 font-normal" placeholder="Share your thoughts about this book" />
-              <span className="font-normal text-gray-500">{reviewBody.length}/5,000</span>
+                className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm font-normal text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15" placeholder="Share your thoughts about this book" />
+              <span className="text-xs font-normal text-slate-500">{reviewBody.length}/5,000</span>
             </label>
             <div className="flex gap-3">
               <button onClick={saveReview} disabled={savingReview || !verified}
-                className="rounded-lg bg-blue-600 px-5 py-2 font-semibold text-white disabled:opacity-50">
+                className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 font-semibold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.9)] transition hover:from-blue-500 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-50">
                 {savingReview ? "Saving..." : "Save rating"}
               </button>
               {reviews.some((review) => review.user_id === userId) && (
-                <button onClick={deleteReview} className="rounded-lg border px-5 py-2 hover:bg-gray-50">
+                <button onClick={deleteReview} className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-5 py-2.5 font-medium text-rose-200 transition hover:border-rose-400/40 hover:bg-rose-500/20">
                   Remove my review
                 </button>
               )}
             </div>
           </div>
         ) : (
-          <p className="mt-5 text-sm text-gray-600"><Link href="/login" className="text-blue-700 hover:underline">Log in</Link> to like or review this book.</p>
+          <p className="mt-5 text-sm text-slate-400"><Link href="/login" className="font-medium text-blue-300 transition hover:text-blue-200 hover:underline">Log in</Link> to like or review this book.</p>
         )}
 
-        <div className="mt-6 border-t pt-5">
-          <h3 className="mb-4 text-lg font-bold">Reviews</h3>
+        <div className="mt-6 border-t border-white/10 pt-5">
+          <h3 className="mb-4 text-lg font-bold text-slate-100">Reviews</h3>
           {reviews.length === 0 ? (
-            <p className="text-gray-500">No reviews yet.</p>
+            <p className="text-slate-400">No reviews yet.</p>
           ) : (
             <ul className="space-y-4">
               {reviews.map((review) => (
-                <li key={review.id} className="border-b pb-4 last:border-0">
+                <li key={review.id} className="border-b border-white/[0.08] pb-4 last:border-0">
                   <div className="flex items-center justify-between gap-3">
                     {profiles[review.user_id]?.username ? (
-                      <Link href={`/u/${profiles[review.user_id].username}`} className="font-semibold text-blue-700 hover:underline">
+                      <Link href={`/u/${profiles[review.user_id].username}`} className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
                         {profiles[review.user_id]?.display_name || profiles[review.user_id]?.username}
                       </Link>
                     ) : (
-                      <span className="font-semibold">Reader</span>
+                      <span className="font-semibold text-slate-100">Reader</span>
                     )}
-                    <span aria-label={`${review.rating} out of 5 stars`} className="text-amber-600">{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span>
+                    <span aria-label={`${review.rating} out of 5 stars`} className="text-amber-300">{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span>
                   </div>
-                  {review.body && <p className="mt-2 whitespace-pre-wrap text-gray-700">{review.body}</p>}
-                  <time className="mt-2 block text-xs text-gray-500" dateTime={review.created_at}>
+                  {review.body && <p className="mt-2 whitespace-pre-wrap text-slate-300">{review.body}</p>}
+                  <time className="mt-2 block text-xs text-slate-500" dateTime={review.created_at}>
                     {new Date(review.created_at).toLocaleDateString()}
                   </time>
                 </li>
@@ -843,7 +1889,12 @@ function WorkReaderContent() {
 
 export default function WorkReaderPage() {
   return (
-    <Suspense fallback={<main className="mx-auto min-h-screen max-w-4xl p-8">Loading book...</main>}>
+    <Suspense fallback={
+      <main className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-3 p-8 text-slate-100">
+        <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-blue-400" />
+        <p className="text-sm text-slate-300">Loading book...</p>
+      </main>
+    }>
       <WorkReaderContent />
     </Suspense>
   );

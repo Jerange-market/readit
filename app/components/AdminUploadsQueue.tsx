@@ -246,55 +246,56 @@ export default function AdminUploadsQueue() {
   };
 
   if (loading) {
-    return <main className="mx-auto min-h-screen max-w-5xl p-8">Loading moderation queue...</main>;
+    return (
+      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
+        <p className="text-slate-400">Loading moderation queue...</p>
+      </main>
+    );
   }
 
   if (!authorized) {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl p-8">
-        <h1 className="text-3xl font-bold">Upload moderation</h1>
-        {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-        {!error && <p className="mt-4 text-slate-600">Sign in with an assigned moderator account to access this page.</p>}
-        <Link href="/login" className="mt-4 inline-block text-blue-700 hover:underline">Log in</Link>
+      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
+        <h1 className="text-3xl font-bold text-white">Upload moderation</h1>
+        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+        {!error && <p className="mt-4 text-slate-400">Sign in with an assigned moderator account to access this page.</p>}
+        <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl bg-[#fffaf4] px-4 py-8 sm:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900">Upload moderation</h1>
-          <p className="mt-2 text-slate-600">Review rights attestations and book text before publishing.</p>
-        </div>
-        <Link href="/admin/movies" className="font-semibold text-blue-700 hover:underline">Manage movie links</Link>
+    <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-white">Upload moderation</h1>
+        <p className="mt-2 text-slate-400">Review rights attestations and book text before publishing.</p>
       </div>
 
-      {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
-      {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-3 text-green-800">{notice}</p>}
+      {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+      {notice && <p role="status" className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
       {uploads.length === 0 && !error ? (
-        <p className="mt-8 rounded-xl bg-white p-5 text-slate-600">There are no submissions awaiting review.</p>
+        <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no submissions awaiting review.</p>
       ) : uploads.length > 0 ? (
         <ul className="mt-8 space-y-5">
           {uploads.map((upload) => (
-            <li key={upload.id} className="rounded-2xl border border-orange-100 bg-white p-5 shadow-sm">
+            <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">{upload.title}</h2>
-                  <p className="mt-1 text-sm text-slate-600">
+                  <h2 className="text-xl font-bold text-white">{upload.title}</h2>
+                  <p className="mt-1 text-sm text-slate-400">
                     {upload.author_display ? `By ${upload.author_display} · ` : ""}
                     Rights holder: {upload.rights_holder} · Submitted {new Date(upload.created_at).toLocaleString()}
                   </p>
                 </div>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">pending</span>
+                <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200">pending</span>
               </div>
-              {upload.description && <p className="mt-3 whitespace-pre-wrap text-slate-700">{upload.description}</p>}
-              <p className="mt-3 text-sm text-slate-600">
+              {upload.description && <p className="mt-3 whitespace-pre-wrap text-slate-300">{upload.description}</p>}
+              <p className="mt-3 text-sm text-slate-400">
                 Format: {upload.file_format.toUpperCase()} · Rights confirmed: {upload.rights_confirmed ? "yes" : "no"} · Agreement: {upload.agreement_version}
               </p>
               {upload.scan_status !== "clean" && (
-                <p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p role="status" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-sm text-amber-200">
                   Quarantined: this file has not passed a malware scan. The scanner is not configured, so preview and approval are disabled.
                 </p>
               )}
@@ -308,14 +309,14 @@ export default function AdminUploadsQueue() {
                       width={128}
                       height={192}
                       unoptimized
-                      className="rounded-lg border object-cover"
+                      className="rounded-lg border border-white/10 object-cover"
                     />
                   )}
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-sm text-slate-800">
+                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-[#08162b] p-4 text-sm text-slate-300">
                     {preview.text}
                   </pre>
                   {preview.warnings.length > 0 && (
-                    <p className="text-sm text-amber-800 sm:col-span-2">
+                    <p className="text-sm text-amber-200 sm:col-span-2">
                       Parser notes: {preview.warnings.join(" ")}
                     </p>
                   )}
@@ -324,7 +325,7 @@ export default function AdminUploadsQueue() {
 
               <div className="mt-4 flex flex-wrap gap-3">
                 <button onClick={() => void previewUpload(upload)} disabled={busyId === upload.id || upload.scan_status !== "clean"}
-                  className="rounded-lg border px-4 py-2 font-semibold hover:bg-slate-50 disabled:opacity-50">
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
                   {upload.scan_status !== "clean"
                     ? "Waiting for malware scan"
                     : preview?.id === upload.id
@@ -333,20 +334,20 @@ export default function AdminUploadsQueue() {
                 </button>
                 <button onClick={() => void approveUpload(upload)}
                   disabled={busyId === upload.id || !upload.rights_confirmed || upload.scan_status !== "clean" || preview?.id !== upload.id}
-                  className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
+                  className="rounded-xl border border-emerald-400/20 bg-emerald-600/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(16,185,129,0.7)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50">
                   {busyId === upload.id ? "Working..." : upload.scan_status !== "clean" ? "Quarantined" : preview?.id === upload.id ? "Approve and publish" : "Preview before approval"}
                 </button>
               </div>
 
-              <label className="mt-5 grid gap-2 text-sm font-semibold text-slate-800">
+              <label className="mt-5 grid gap-2 text-sm font-semibold text-slate-200">
                 Rejection note (required to reject)
                 <textarea value={notes[upload.id] ?? ""}
                   onChange={(event) => setNotes((current) => ({ ...current, [upload.id]: event.target.value }))}
-                  rows={2} maxLength={2000} className="rounded-lg border p-3 font-normal"
+                  rows={2} maxLength={2000} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what needs to change before resubmission." />
               </label>
               <button onClick={() => void rejectUpload(upload)} disabled={busyId === upload.id}
-                className="mt-3 rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50">
                 Reject submission
               </button>
             </li>

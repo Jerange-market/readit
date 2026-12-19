@@ -23,6 +23,68 @@ type DashboardProfile = {
   display_name: string | null;
 };
 
+type MetricIconName = "book" | "star" | "ratings" | "heart" | "followers" | "following";
+
+function MetricIcon({ name }: { name: MetricIconName }) {
+  const common = {
+    "aria-hidden": true,
+    viewBox: "0 0 24 24",
+    className: "h-5 w-5",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+
+  if (name === "book") {
+    return (
+      <svg {...common}>
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+        <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+      </svg>
+    );
+  }
+  if (name === "star") {
+    return (
+      <svg {...common}>
+        <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" />
+      </svg>
+    );
+  }
+  if (name === "ratings") {
+    return (
+      <svg {...common}>
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+        <path d="M17 5h2a2 2 0 0 1 0 4h-2M7 5H5a2 2 0 0 0 0 4h2" />
+      </svg>
+    );
+  }
+  if (name === "heart") {
+    return (
+      <svg {...common}>
+        <path d="M20.8 5.8a5.2 5.2 0 0 0-7.4 0L12 7.2l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 22l8.8-8.8a5.2 5.2 0 0 0 0-7.4Z" />
+      </svg>
+    );
+  }
+  if (name === "followers") {
+    return (
+      <svg {...common}>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M19 8v6M22 11h-6" />
+    </svg>
+  );
+}
+
 export default function AuthorDashboard() {
   const [userId, setUserId] = useState<string | null>(null);
   const [profile, setProfile] = useState<DashboardProfile | null>(null);
@@ -101,17 +163,31 @@ export default function AuthorDashboard() {
   }, []);
 
   if (loading) {
-    return <main className="min-h-screen bg-slate-50 p-8 text-center text-slate-600">Loading your author dashboard...</main>;
+    return (
+      <main className="mx-auto min-h-screen max-w-7xl px-4 py-10 text-slate-100 sm:px-6">
+        <p className="mb-4 text-xs font-bold uppercase tracking-[0.18em] text-orange-300">Creator space</p>
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
+          Loading your author dashboard...
+        </div>
+      </main>
+    );
   }
 
   if (!userId) {
     return (
-      <main className="grid min-h-[70vh] place-items-center bg-slate-50 px-4">
-        <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-bold text-slate-900">Your author dashboard</h1>
-          <p className="mt-3 text-slate-600">Sign in to see your published books, ratings, likes, and followers.</p>
-          {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-          <Link href="/login" className="mt-6 inline-flex rounded-lg bg-orange-600 px-5 py-3 font-semibold text-white hover:bg-orange-700">
+      <main className="grid min-h-[75vh] place-items-center px-4 py-12 text-slate-100">
+        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
+            <MetricIcon name="book" />
+          </span>
+          <h1 className="mt-5 text-2xl font-black tracking-tight text-white">Your author dashboard</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your published books, ratings, likes, and followers.</p>
+          {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+          <Link
+            href="/login"
+            className="mt-6 inline-flex rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(249,115,22,0.9)] transition hover:bg-orange-500"
+          >
             Log in
           </Link>
         </section>
@@ -119,10 +195,10 @@ export default function AuthorDashboard() {
     );
   }
 
-  if (error) {
+  if (error && !profile) {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl bg-slate-50 px-4 py-10 sm:px-6">
-        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>
+      <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-6">
+        <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
       </main>
     );
   }
@@ -133,13 +209,19 @@ export default function AuthorDashboard() {
     ? books.reduce((total, book) => total + Number(book.rating_avg || 0) * Number(book.rating_count || 0), 0) / totalRatings
     : 0;
   const displayName = profile?.display_name?.trim() || profile?.username || "Author";
-  const metrics = [
-    { label: "Published books", value: books.length.toLocaleString() },
-    { label: "Average rating", value: totalRatings ? `${weightedRating.toFixed(1)} / 5` : "—" },
-    { label: "Total ratings", value: totalRatings.toLocaleString() },
-    { label: "Likes", value: totalLikes.toLocaleString() },
-    { label: "Followers", value: followers.toLocaleString() },
-    { label: "Following", value: following.toLocaleString() },
+  const metrics: Array<{
+    label: string;
+    value: string;
+    icon: MetricIconName;
+    iconClass: string;
+    hint: string;
+  }> = [
+    { label: "Published books", value: books.length.toLocaleString(), icon: "book", iconClass: "border-blue-400/20 bg-blue-500/10 text-blue-300", hint: "Live in the ReadIt library" },
+    { label: "Average rating", value: totalRatings ? `${weightedRating.toFixed(1)} / 5` : "—", icon: "star", iconClass: "border-amber-400/20 bg-amber-400/10 text-amber-300", hint: "Weighted across all ratings" },
+    { label: "Total ratings", value: totalRatings.toLocaleString(), icon: "ratings", iconClass: "border-orange-400/20 bg-orange-500/10 text-orange-300", hint: "Readers who shared a score" },
+    { label: "Likes", value: totalLikes.toLocaleString(), icon: "heart", iconClass: "border-rose-400/20 bg-rose-500/10 text-rose-300", hint: "Hearts from your readers" },
+    { label: "Followers", value: followers.toLocaleString(), icon: "followers", iconClass: "border-cyan-400/20 bg-cyan-500/10 text-cyan-300", hint: "Readers following your work" },
+    { label: "Following", value: following.toLocaleString(), icon: "following", iconClass: "border-emerald-400/20 bg-emerald-500/10 text-emerald-300", hint: "Creators you follow" },
   ];
 
   const beginEditing = (book: UploadedBook) => {
@@ -200,125 +282,188 @@ export default function AuthorDashboard() {
   };
 
   return (
-    <main className="min-h-screen bg-[#f5f6f8] px-4 py-7 text-slate-900 sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-700">Creator space</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{displayName}&apos;s dashboard</h1>
-            <p className="mt-1 text-sm text-slate-500">@{profile?.username}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link href="/me" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-              My Library
-            </Link>
-            {profile?.username && (
-              <Link href={`/u/${encodeURIComponent(profile.username)}`} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                Public profile
-              </Link>
-            )}
-            <Link href="/upload" className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700">
-              Upload a book
-            </Link>
-            <Link href="/upload#submissions" className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-              Manage submissions
-            </Link>
+    <main className="min-h-screen px-4 py-7 text-slate-100 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-7xl">
+        <header className="relative mb-7 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] sm:p-7">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-orange-500/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-blue-600/15 blur-3xl"
+          />
+          <div className="relative">
+            <div>
+              <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-300">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />
+                </svg>
+                Creator space
+              </p>
+              <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">{displayName}&apos;s dashboard</h1>
+              <p className="mt-2 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-xs font-medium text-slate-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                @{profile?.username}
+              </p>
+            </div>
           </div>
         </header>
 
-        <section aria-label="Author statistics" className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-label="Author statistics" className="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {metrics.map((metric) => (
-            <article key={metric.label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-sm font-medium text-slate-500">{metric.label}</p>
-              <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">{metric.value}</p>
+            <article
+              key={metric.label}
+              className="group rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#0d2140]/85"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-400">{metric.label}</p>
+                  <p className="mt-2 text-3xl font-black tracking-tight text-white">{metric.value}</p>
+                </div>
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${metric.iconClass}`}>
+                  <MetricIcon name={metric.icon} />
+                </span>
+              </div>
+              <p className="mt-3 text-xs text-slate-500">{metric.hint}</p>
             </article>
           ))}
         </section>
 
-        {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-        {notice && <p role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
+        {error && (
+          <p role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+            {notice}
+          </p>
+        )}
 
-        <section aria-labelledby="uploaded-books-heading" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <section
+          aria-labelledby="uploaded-books-heading"
+          className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-7"
+        >
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 id="uploaded-books-heading" className="text-xl font-bold sm:text-2xl">Your published books</h2>
-              <p className="mt-1 text-sm text-slate-500">Each book shows its current rating, number of ratings, and likes.</p>
+              <h2 id="uploaded-books-heading" className="text-xl font-black tracking-tight text-white sm:text-2xl">
+                Your published books
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">Each book shows its current rating, number of ratings, and likes.</p>
             </div>
-            <span className="rounded-full bg-orange-50 px-3 py-1 text-sm font-semibold text-orange-800">
+            <span className="rounded-full border border-orange-400/20 bg-orange-500/10 px-3 py-1 text-sm font-semibold text-orange-200">
               {books.length} {books.length === 1 ? "book" : "books"}
             </span>
           </div>
 
           {books.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center">
-              <h3 className="text-lg font-semibold">Your first book starts here</h3>
-              <p className="mt-2 text-sm text-slate-600">Once a book is published, its reader ratings and likes will appear on this dashboard.</p>
-              <Link href="/upload" className="mt-5 inline-flex rounded-lg bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">
+            <div className="rounded-2xl border border-dashed border-orange-300/25 bg-white/[0.025] px-5 py-12 text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
+                </svg>
+              </span>
+              <h3 className="mt-4 text-lg font-bold text-white">Your first book starts here</h3>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
+                Once a book is published, its reader ratings and likes will appear on this dashboard.
+              </p>
+              <Link
+                href="/upload"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500"
+              >
                 Upload a book
               </Link>
             </div>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {books.map((book) => (
-                <li key={book.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <Link href={`/works/${book.id}`} className="group flex gap-4 p-4 transition hover:bg-slate-50">
-                    <div className="relative h-32 w-24 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-amber-100 via-orange-100 to-rose-200">
+                <li key={book.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b1b32]/60 transition hover:border-white/20">
+                  <Link href={`/works/${book.id}`} className="group flex gap-4 p-4 transition hover:bg-white/[0.03]">
+                    <div className="relative h-32 w-24 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 ring-1 ring-white/10">
                       {book.cover_url ? (
                         <Image src={book.cover_url} alt={`Cover of ${book.title}`} fill unoptimized sizes="96px" className="object-cover" />
                       ) : (
-                        <span className="absolute inset-0 flex items-center justify-center p-2 text-center font-serif text-sm font-bold text-slate-800">
+                        <span className="absolute inset-0 flex items-center justify-center p-2 text-center font-serif text-sm font-bold leading-snug text-white/90">
                           {book.title}
                         </span>
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      {book.section && <p className="text-[11px] font-bold uppercase tracking-wide text-orange-700">{book.section}</p>}
-                      <h3 className="mt-1 line-clamp-2 font-bold leading-snug text-slate-900 group-hover:text-orange-700">{book.title}</h3>
-                      <p className="mt-3 flex items-center gap-1 text-sm font-semibold text-amber-700">
+                      {book.section && <p className="text-[11px] font-bold uppercase tracking-wide text-orange-300">{book.section}</p>}
+                      <h3 className="mt-1 line-clamp-2 font-bold leading-snug text-white transition group-hover:text-blue-200">{book.title}</h3>
+                      <p className="mt-3 flex items-center gap-1 text-sm font-semibold text-amber-300">
                         <span aria-hidden="true">★</span>
                         {Number(book.rating_avg || 0).toFixed(1)}
                         <span className="font-normal text-slate-500">({Number(book.rating_count || 0)} ratings)</span>
                       </p>
-                      <p className="mt-1 text-sm text-slate-500">{Number(book.like_count || 0).toLocaleString()} likes</p>
+                      <p className="mt-1 text-sm text-slate-400">{Number(book.like_count || 0).toLocaleString()} likes</p>
                     </div>
                   </Link>
                   {editingBookId === book.id ? (
-                    <form onSubmit={saveBook} className="grid gap-3 border-t border-slate-200 p-4">
-                      <label className="grid gap-1 text-sm font-medium">
+                    <form onSubmit={saveBook} className="grid gap-3 border-t border-white/[0.08] bg-white/[0.02] p-4">
+                      <label className="grid gap-1.5 text-sm font-medium text-slate-200">
                         Book title
-                        <input required maxLength={200} value={editTitle} onChange={(event) => setEditTitle(event.target.value)}
-                          className="rounded-lg border border-slate-300 p-2" />
+                        <input
+                          required
+                          maxLength={200}
+                          value={editTitle}
+                          onChange={(event) => setEditTitle(event.target.value)}
+                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                        />
                       </label>
-                      <label className="grid gap-1 text-sm font-medium">
+                      <label className="grid gap-1.5 text-sm font-medium text-slate-200">
                         Author name
-                        <input maxLength={120} value={editAuthor} onChange={(event) => setEditAuthor(event.target.value)}
-                          className="rounded-lg border border-slate-300 p-2" />
+                        <input
+                          maxLength={120}
+                          value={editAuthor}
+                          onChange={(event) => setEditAuthor(event.target.value)}
+                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                        />
                       </label>
-                      <label className="grid gap-1 text-sm font-medium">
+                      <label className="grid gap-1.5 text-sm font-medium text-slate-200">
                         Description
-                        <textarea maxLength={3000} rows={3} value={editDescription} onChange={(event) => setEditDescription(event.target.value)}
-                          className="rounded-lg border border-slate-300 p-2" />
+                        <textarea
+                          maxLength={3000}
+                          rows={3}
+                          value={editDescription}
+                          onChange={(event) => setEditDescription(event.target.value)}
+                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                        />
                       </label>
                       <div className="flex flex-wrap gap-2">
-                        <button type="submit" disabled={savingBook}
-                          className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                        <button
+                          type="submit"
+                          disabled={savingBook}
+                          className="rounded-xl bg-orange-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-orange-500 disabled:opacity-50"
+                        >
                           {savingBook ? "Saving..." : "Save changes"}
                         </button>
-                        <button type="button" onClick={() => setEditingBookId(null)} disabled={savingBook}
-                          className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setEditingBookId(null)}
+                          disabled={savingBook}
+                          className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                        >
                           Cancel
                         </button>
                       </div>
                     </form>
                   ) : (
-                    <div className="flex flex-wrap gap-2 border-t border-slate-200 p-4">
-                      <button type="button" onClick={() => beginEditing(book)}
-                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <div className="flex flex-wrap gap-2 border-t border-white/[0.08] p-4">
+                      <button
+                        type="button"
+                        onClick={() => beginEditing(book)}
+                        className="rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                      >
                         Edit book details
                       </button>
-                      <button type="button" onClick={() => void withdrawBook(book)}
+                      <button
+                        type="button"
+                        onClick={() => void withdrawBook(book)}
                         disabled={withdrawingBookId === book.id}
-                        className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                      >
                         {withdrawingBookId === book.id ? "Withdrawing..." : "Withdraw from public"}
                       </button>
                     </div>

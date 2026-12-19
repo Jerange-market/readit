@@ -10,6 +10,15 @@ type UserNotification = {
   href: string;
   created_at: string;
   read_at: string | null;
+  actor_id?: string | null;
+  actor_name?: string | null;
+  notification_type: string;
+};
+
+type NotificationProfileRow = {
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
 };
 
 export default function NotificationBell({ userId }: { userId: string }) {
@@ -23,17 +32,29 @@ export default function NotificationBell({ userId }: { userId: string }) {
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [listResult, countResult] = await Promise.all([
-      supabase.from("notifications")
-        .select("id, message, href, created_at, read_at")
+    const baseColumns = "id, message, href, created_at, read_at, notification_type, actor_id";
+    const countPromise = supabase.from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .is("read_at", null);
+
+    let listResult: { data: unknown; error: { code?: string; message: string } | null } = await supabase.from("notifications")
+      .select(`${baseColumns}, actor_name`)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (listResult.error && (
+      listResult.error.code === "42703"
+      || listResult.error.message.toLowerCase().includes("actor_name")
+    )) {
+      listResult = await supabase.from("notifications")
+        .select(baseColumns)
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
-        .limit(20),
-      supabase.from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .is("read_at", null),
-    ]);
+        .limit(20);
+    }
+    const countResult = await countPromise;
+
     if (listResult.error || countResult.error) {
       const setupError = listResult.error?.code === "PGRST205"
         || listResult.error?.code === "42P01"
@@ -49,7 +70,69 @@ export default function NotificationBell({ userId }: { userId: string }) {
       setLoading(false);
       return;
     }
-    setNotifications((listResult.data ?? []) as UserNotification[]);
+
+    let rows: UserNotification[] = ((listResult.data ?? []) as UserNotification[]).map((item) => ({
+      ...item,
+      actor_name: item.actor_name?.trim() || null,
+      actor_id: item.actor_id ?? null,
+    }));
+
+    const unresolvedActorIds = Array.from(new Set(
+      rows
+        .filter((item) => !item.actor_name && item.actor_id)
+        .map((item) => item.actor_id as string)
+    ));
+    const actorNames = new Map<string, string>();
+    if (unresolvedActorIds.length > 0) {
+      const { data: profileRows, error: profileError } = await supabase
+        .from("profiles")
+        .select("user_id, username, display_name")
+        .in("user_id", unresolvedActorIds);
+      if (!profileError) {
+        for (const profile of (profileRows ?? []) as NotificationProfileRow[]) {
+          actorNames.set(
+            profile.user_id,
+            profile.display_name?.trim() || (profile.username ? `@${profile.username}` : "A reader")
+          );
+        }
+      }
+    }
+
+    const likeWorkIds = Array.from(new Set(
+      rows
+        .filter((item) => item.notification_type === "like")
+        .map((item) => item.href.match(/^\/works\/([^/?#]+)/)?.[1] ?? null)
+        .filter((id): id is string => Boolean(id))
+    ));
+    const workTitles = new Map<string, string>();
+    if (likeWorkIds.length > 0) {
+      const { data: workRows, error: workError } = await supabase
+        .from("works")
+        .select("id, title")
+        .in("id", likeWorkIds);
+      if (!workError) {
+        for (const work of (workRows ?? []) as Array<{ id: string; title: string }>) {
+          workTitles.set(work.id, work.title);
+        }
+      }
+    }
+
+    rows = rows.map((item) => {
+      const actorName = item.actor_name || (item.actor_id ? actorNames.get(item.actor_id) : null) || null;
+      let message = item.message;
+      if (actorName && item.notification_type === "follow") {
+        message = `${actorName} started following you.`;
+      } else if (actorName && item.notification_type === "like") {
+        const workId = item.href.match(/^\/works\/([^/?#]+)/)?.[1];
+        const workTitle = workId ? workTitles.get(workId) : null;
+        message = workTitle ? `${actorName} liked “${workTitle}”.` : `${actorName} liked your book.`;
+      } else if (actorName && item.notification_type === "review") {
+        message = `${actorName} left feedback on your book.`;
+      }
+      return { ...item, actor_name: actorName, message };
+    });
+
+    setNotifications(rows);
     setUnreadCount(countResult.count ?? 0);
     setLoading(false);
   }, [userId]);
@@ -115,62 +198,105 @@ export default function NotificationBell({ userId }: { userId: string }) {
           setOpen((current) => !current);
           if (!open) void loadNotifications();
         }}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-orange-50 hover:text-orange-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+        className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          open
+            ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
+            : "border-white/10 bg-white/[0.035] text-slate-300 hover:bg-white/[0.075] hover:text-white"
+        }`}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
           <path d="M10 21h4" />
         </svg>
         {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white">
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 px-1 text-[10px] font-bold leading-4 text-white shadow-[0_0_12px_rgba(56,189,248,0.75)]">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </button>
 
       {open && (
-        <section id="readit-notifications" aria-label="Notifications"
-          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,34rem)] w-[min(23rem,90vw)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-2 pb-3">
+        <section
+          id="readit-notifications"
+          aria-label="Notifications"
+          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,34rem)] w-[min(23rem,90vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1b32]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-2 pb-3">
             <div>
-              <h2 className="font-bold text-slate-900">Notifications</h2>
-              <p className="text-xs text-slate-500">{unreadCount} unread</p>
+              <h2 className="font-bold text-white">Notifications</h2>
+              <p className="text-xs text-slate-400">{unreadCount} unread</p>
             </div>
             <div className="flex items-center gap-2">
               {unreadCount > 0 && (
-                <button type="button" onClick={() => void markAllRead()}
-                  className="text-xs font-semibold text-blue-700 hover:underline">
+                <button
+                  type="button"
+                  onClick={() => void markAllRead()}
+                  className="text-xs font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                >
                   Mark all read
                 </button>
               )}
-              <button type="button" aria-label="Close notifications" onClick={() => setOpen(false)}
-                className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">×</button>
+              <button
+                type="button"
+                aria-label="Close notifications"
+                onClick={() => setOpen(false)}
+                className="rounded-lg px-2 py-1 text-slate-400 transition hover:bg-white/[0.07] hover:text-white"
+              >
+                ×
+              </button>
             </div>
           </div>
 
-          {error && <p role="alert" className="m-2 rounded-lg bg-red-50 p-2 text-xs text-red-800">{error}</p>}
-          {loading && <p className="p-4 text-sm text-slate-500">Loading notifications...</p>}
+          {error && (
+            <p role="alert" className="m-2 rounded-xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+              {error}
+            </p>
+          )}
+          {loading && <p className="p-4 text-sm text-slate-400">Loading notifications...</p>}
           {!loading && notifications.length === 0 && (
-            <p className="p-5 text-center text-sm text-slate-500">You’re all caught up.</p>
+            <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-400">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                  <path d="M10 21h4" />
+                </svg>
+              </span>
+              <p className="text-sm text-slate-400">You’re all caught up.</p>
+            </div>
           )}
           {!loading && notifications.length > 0 && (
-            <ul className="divide-y divide-slate-100">
-              {notifications.map((notification) => (
-                <li key={notification.id}>
-                  <button type="button" onClick={() => void openNotification(notification)}
-                    className={`block w-full rounded-lg px-3 py-3 text-left hover:bg-slate-50 ${notification.read_at ? "" : "bg-orange-50/70"}`}>
-                    <span className="flex items-start gap-2">
-                      {!notification.read_at && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-600" />}
-                      <span>
-                        <span className="block text-sm text-slate-800">{notification.message}</span>
+            <ul className="divide-y divide-white/[0.06]">
+              {notifications.map((notification) => {
+                const message = notification.message;
+                return (
+                  <li key={notification.id}>
+                  <button
+                    type="button"
+                    onClick={() => void openNotification(notification)}
+                    className={`my-1 block w-full rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.055] ${
+                      notification.read_at ? "" : "bg-blue-500/[0.08]"
+                    }`}
+                  >
+                    <span className="flex items-start gap-2.5">
+                      {!notification.read_at && (
+                        <span
+                          aria-label="Unread"
+                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.9)]"
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span className={`block text-sm leading-5 ${notification.read_at ? "text-slate-300" : "font-medium text-white"}`}>
+                          {message}
+                        </span>
                         <time className="mt-1 block text-xs text-slate-500" dateTime={notification.created_at}>
                           {new Date(notification.created_at).toLocaleString()}
                         </time>
                       </span>
                     </span>
                   </button>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../supabase";
@@ -12,8 +13,16 @@ type EditableProfile = {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
+  background_image_url: string | null;
   is_private: boolean;
 };
+
+const BACKGROUND_MIGRATION_HINT = "Background images need a database update. Apply supabase/migrations/202612190002_profile_banner_notifications.sql, then reload this page.";
+
+function isMissingBackgroundColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return error.code === "42703" || error.message?.toLowerCase().includes("background_image_url") === true;
+}
 
 export default function EditProfileForm() {
   const router = useRouter();
@@ -22,12 +31,15 @@ export default function EditProfileForm() {
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [backgroundImageUrl, setBackgroundImageUrl] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [backgroundColumnMissing, setBackgroundColumnMissing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const backgroundInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,31 +60,44 @@ export default function EditProfileForm() {
         return;
       }
 
-      const { data, error: profileError } = await supabase
+      const baseColumns = "user_id, username, display_name, bio, avatar_url, is_private";
+      let profileResult = await supabase
         .from("profiles")
-        .select("user_id, username, display_name, bio, avatar_url, is_private")
+        .select(`${baseColumns}, background_image_url`)
         .eq("user_id", user.id)
         .maybeSingle();
+      let missingBackgroundColumn = false;
+
+      if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
+        missingBackgroundColumn = true;
+        profileResult = await supabase
+          .from("profiles")
+          .select(baseColumns)
+          .eq("user_id", user.id)
+          .maybeSingle();
+      }
 
       if (!active) return;
-      if (profileError) {
-        setError(profileError.message);
+      if (profileResult.error) {
+        setError(profileResult.error.message);
         setLoading(false);
         return;
       }
-      if (!data) {
+      if (!profileResult.data) {
         setError("Your profile could not be found.");
         setLoading(false);
         return;
       }
 
-      const loadedProfile = data as EditableProfile;
+      const loadedProfile = profileResult.data as EditableProfile;
       setProfile(loadedProfile);
       setUsername(loadedProfile.username);
       setDisplayName(loadedProfile.display_name ?? "");
       setBio(loadedProfile.bio ?? "");
       setAvatarUrl(loadedProfile.avatar_url ?? "");
+      setBackgroundImageUrl(loadedProfile.background_image_url ?? "");
       setIsPrivate(loadedProfile.is_private);
+      setBackgroundColumnMissing(missingBackgroundColumn);
       setLoading(false);
     };
 
@@ -135,6 +160,102 @@ export default function EditProfileForm() {
     setNotice("Profile picture updated.");
   };
 
+  const uploadBackgroundImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !profile) return;
+
+    if (backgroundColumnMissing) {
+      setError(BACKGROUND_MIGRATION_HINT);
+      return;
+    }
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Choose a JPG, PNG, or WebP background image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("The background image must be 5 MB or smaller.");
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+    setNotice("");
+
+    const storagePath = `${profile.user_id}/background`;
+    const { error: uploadError } = await supabase.storage
+      .from("profile-pictures")
+      .upload(storagePath, file, {
+        cacheControl: "3600",
+        contentType: file.type,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      setUploading(false);
+      setError(uploadError.message);
+      return;
+    }
+
+    const { data } = supabase.storage.from("profile-pictures").getPublicUrl(storagePath);
+    const imageUrl = `${data.publicUrl}?v=${Date.now()}`;
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ background_image_url: imageUrl, updated_at: new Date().toISOString() })
+      .eq("user_id", profile.user_id);
+
+    setUploading(false);
+    if (updateError) {
+      if (isMissingBackgroundColumn(updateError)) {
+        setBackgroundColumnMissing(true);
+        setError(BACKGROUND_MIGRATION_HINT);
+      } else {
+        setError(updateError.message);
+      }
+      return;
+    }
+
+    setBackgroundImageUrl(imageUrl);
+    setProfile({ ...profile, background_image_url: imageUrl });
+    window.dispatchEvent(new Event("readit-profile-updated"));
+    setNotice("Profile background updated.");
+  };
+
+  const removeBackgroundImage = async () => {
+    if (!profile) return;
+    if (backgroundColumnMissing) {
+      setError(BACKGROUND_MIGRATION_HINT);
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+    setNotice("");
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ background_image_url: null, updated_at: new Date().toISOString() })
+      .eq("user_id", profile.user_id);
+
+    if (updateError) {
+      setUploading(false);
+      if (isMissingBackgroundColumn(updateError)) {
+        setBackgroundColumnMissing(true);
+        setError(BACKGROUND_MIGRATION_HINT);
+      } else {
+        setError(updateError.message);
+      }
+      return;
+    }
+
+    await supabase.storage.from("profile-pictures").remove([`${profile.user_id}/background`]);
+    setUploading(false);
+    setBackgroundImageUrl("");
+    setProfile({ ...profile, background_image_url: null });
+    window.dispatchEvent(new Event("readit-profile-updated"));
+    setNotice("Profile background removed.");
+  };
+
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!profile) return;
@@ -177,115 +298,223 @@ export default function EditProfileForm() {
   };
 
   if (loading) {
-    return <main className="mx-auto min-h-screen max-w-3xl p-6">Loading profile settings...</main>;
+    return (
+      <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
+          Loading profile settings...
+        </div>
+      </main>
+    );
   }
 
   if (!profile) {
     return (
-      <main className="mx-auto min-h-screen max-w-3xl p-6">
-        <p role="alert" className="text-red-700">{error}</p>
-        <Link href="/login" className="mt-4 inline-block text-blue-700 hover:underline">Log in</Link>
+      <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
+        <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+          <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+          <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+            Log in
+          </Link>
+        </div>
       </main>
     );
   }
 
   const profileName = displayName.trim() || username || "Reader";
+  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl bg-[#fffaf4] px-4 py-8 sm:px-8">
-      <Link href="/me" className="text-sm font-semibold text-slate-600 hover:text-orange-700">
-        ← Back to profile
-      </Link>
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-8 text-slate-100 sm:px-8">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href="/me"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-400 transition hover:text-blue-200"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M19 12H5m6-6-6 6 6 6" />
+          </svg>
+          Back to profile
+        </Link>
+        <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+          Profile settings
+        </span>
+      </div>
 
-      <section className="mt-5 rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold text-slate-900">Edit profile</h1>
-        <p className="mt-1 text-sm text-slate-600">Update your picture and the details readers see.</p>
-
-        {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        {notice && <p role="status" className="mt-5 rounded-lg bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
-
-        <form onSubmit={saveProfile} className="mt-6 grid gap-5">
-          <div className="flex items-center gap-4">
-            <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-2xl font-bold text-blue-700">
-              <span>{profileName.charAt(0).toUpperCase()}</span>
-              {avatarUrl && (
-                <img
-                  key={avatarUrl}
-                  src={avatarUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 h-full w-full object-cover"
-                  onError={(event) => {
-                    event.currentTarget.style.display = "none";
-                  }}
-                />
-              )}
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-5 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur sm:p-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-orange-500/10 blur-3xl"
+        />
+        <div className="relative">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-300">Public identity</p>
+              <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-3xl">Edit profile</h1>
+              <p className="mt-1.5 text-sm leading-6 text-slate-400">Update your picture and the details readers see.</p>
             </div>
-            <label className="grid gap-1 text-sm font-semibold text-slate-800">
-              Profile picture
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              {backgroundImageUrl && (
+                <span className="relative h-12 w-20 overflow-hidden rounded-lg border border-white/10">
+                  <Image
+                    src={backgroundImageUrl}
+                    alt="Current profile background"
+                    fill
+                    unoptimized
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                </span>
+              )}
               <input
+                ref={backgroundInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={uploadPicture}
-                disabled={uploading}
-                className="max-w-full text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-orange-50 file:px-3 file:py-2 file:font-semibold file:text-orange-800"
+                onChange={uploadBackgroundImage}
+                disabled={uploading || backgroundColumnMissing}
+                className="sr-only"
+                aria-label="Choose profile background image"
               />
-              <span className="font-normal text-slate-500">JPG, PNG, or WebP; maximum 5 MB.</span>
-            </label>
+              <button
+                type="button"
+                onClick={() => backgroundInputRef.current?.click()}
+                disabled={uploading || backgroundColumnMissing}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {backgroundImageUrl ? "Change background" : "Add background image"}
+              </button>
+              {backgroundImageUrl && !backgroundColumnMissing && (
+                <button
+                  type="button"
+                  onClick={() => void removeBackgroundImage()}
+                  disabled={uploading}
+                  className="inline-flex items-center rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
           </div>
 
-          {uploading && <p role="status" className="text-sm text-slate-600">Uploading picture...</p>}
+          {backgroundColumnMissing && (
+            <p className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
+              {BACKGROUND_MIGRATION_HINT}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+              {notice}
+            </p>
+          )}
 
-          <label className="grid gap-1 text-sm font-semibold text-slate-800">
-            Username
-            <input
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              minLength={3}
-              maxLength={30}
-              autoComplete="username"
-              required
-              className="rounded-lg border border-slate-300 p-3 font-normal"
-            />
-            <span className="font-normal text-slate-500">3–30 letters, numbers, or underscores. Your profile URL will change.</span>
-          </label>
+          <form onSubmit={saveProfile} className="mt-7 grid gap-5">
+            <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-center">
+              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 text-2xl font-black text-white shadow-[0_18px_38px_-18px_rgba(59,130,246,0.9)] ring-2 ring-white/10">
+                <span>{profileName.charAt(0).toUpperCase()}</span>
+                {avatarUrl && (
+                  <Image
+                    key={avatarUrl}
+                    src={avatarUrl}
+                    alt=""
+                    fill
+                    unoptimized
+                    sizes="80px"
+                    className="object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.opacity = "0";
+                    }}
+                  />
+                )}
+              </div>
+              <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-semibold text-slate-200">
+                Profile picture
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={uploadPicture}
+                  disabled={uploading}
+                  className="w-full max-w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 text-sm font-normal text-slate-300 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:opacity-60"
+                />
+                <span className="text-xs font-normal text-slate-500">JPG, PNG, or WebP; maximum 5 MB.</span>
+              </label>
+            </div>
 
-          <label className="grid gap-1 text-sm font-semibold text-slate-800">
-            Name
-            <input
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              maxLength={80}
-              autoComplete="name"
-              className="rounded-lg border border-slate-300 p-3 font-normal"
-            />
-          </label>
+            {uploading && (
+              <p role="status" className="flex items-center gap-2 text-sm text-blue-200">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
+                Uploading image...
+              </p>
+            )}
 
-          <label className="grid gap-1 text-sm font-semibold text-slate-800">
-            Bio
-            <textarea
-              value={bio}
-              onChange={(event) => setBio(event.target.value)}
-              maxLength={500}
-              rows={5}
-              className="rounded-lg border border-slate-300 p-3 font-normal"
-            />
-            <span className="text-right text-xs font-normal text-slate-500">{bio.length}/500</span>
-          </label>
+            <label className="grid gap-2 text-sm font-semibold text-slate-200">
+              Username
+              <input
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                minLength={3}
+                maxLength={30}
+                autoComplete="username"
+                required
+                className={inputClass}
+              />
+              <span className="text-xs font-normal text-slate-500">3–30 letters, numbers, or underscores. Your profile URL will change.</span>
+            </label>
 
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={isPrivate} onChange={(event) => setIsPrivate(event.target.checked)} />
-            Make my profile private
-          </label>
+            <label className="grid gap-2 text-sm font-semibold text-slate-200">
+              Name
+              <input
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                maxLength={80}
+                autoComplete="name"
+                className={inputClass}
+              />
+            </label>
 
-          <button
-            type="submit"
-            disabled={saving || uploading}
-            className="w-full rounded-lg bg-orange-600 px-5 py-3 font-semibold text-white transition hover:bg-orange-700 disabled:opacity-50 sm:w-fit"
-          >
-            {saving ? "Saving..." : "Save changes"}
-          </button>
-        </form>
+            <label className="grid gap-2 text-sm font-semibold text-slate-200">
+              Bio
+              <textarea
+                value={bio}
+                onChange={(event) => setBio(event.target.value)}
+                maxLength={500}
+                rows={5}
+                className={`${inputClass} resize-y`}
+              />
+              <span className="text-right text-xs font-normal text-slate-500">{bio.length}/500</span>
+            </label>
+
+            <label className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-sm text-slate-300">
+              <input
+                type="checkbox"
+                checked={isPrivate}
+                onChange={(event) => setIsPrivate(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-blue-500"
+              />
+              <span>Make my profile private</span>
+            </label>
+
+            <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:items-center sm:justify-end">
+              <Link
+                href="/me"
+                className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                Cancel
+              </Link>
+              <button
+                type="submit"
+                disabled={saving || uploading}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
     </main>
   );

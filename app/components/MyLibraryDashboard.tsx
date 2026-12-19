@@ -71,7 +71,7 @@ function formatMinutes(minutes: number) {
 
 function BookCover({ book, className = "" }: { book: Book; className?: string }) {
   return (
-    <div className={`relative overflow-hidden rounded-xl bg-gradient-to-br from-amber-100 via-orange-100 to-rose-200 ${className}`}>
+    <div className={`relative overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 ring-1 ring-white/10 ${className}`}>
       {book.cover_url ? (
         <Image
           src={book.cover_url}
@@ -82,7 +82,7 @@ function BookCover({ book, className = "" }: { book: Book; className?: string })
           className="object-cover"
         />
       ) : (
-        <span className="absolute inset-0 flex items-center justify-center p-3 text-center font-serif text-sm font-bold text-slate-800">
+        <span className="absolute inset-0 flex items-center justify-center p-3 text-center font-serif text-sm font-bold leading-snug text-white/90">
           {book.title}
         </span>
       )}
@@ -93,8 +93,11 @@ function BookCover({ book, className = "" }: { book: Book; className?: string })
 function SectionTitle({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className="mb-4">
-      <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-      {detail && <p className="mt-1 text-sm text-slate-500">{detail}</p>}
+      <h2 className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-white">
+        <span aria-hidden="true" className="h-4 w-1 rounded-full bg-gradient-to-b from-blue-300 to-cyan-400" />
+        {title}
+      </h2>
+      {detail && <p className="mt-1 pl-3.5 text-sm text-slate-400">{detail}</p>}
     </div>
   );
 }
@@ -338,17 +341,33 @@ export default function MyLibraryDashboard() {
   };
 
   if (loading) {
-    return <main className="grid min-h-screen place-items-center bg-slate-50 text-slate-600">Loading your library...</main>;
+    return (
+      <main className="grid min-h-screen place-items-center px-4 text-slate-100">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
+          Loading your library...
+        </div>
+      </main>
+    );
   }
 
   if (loadError) {
     return (
-      <main className="grid min-h-[70vh] place-items-center bg-slate-50 px-4">
-        <section className="max-w-lg rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">Your library could not load</h1>
-          <p role="alert" className="mt-3 text-sm text-red-700">{loadError}</p>
-          <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-            className="mt-5 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700">
+      <main className="grid min-h-[75vh] place-items-center px-4 py-10 text-slate-100">
+        <section className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-500/10 text-rose-300">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5M12 16.5v.01" />
+            </svg>
+          </span>
+          <h1 className="mt-4 text-xl font-bold text-white">Your library could not load</h1>
+          <p role="alert" className="mt-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            className="mt-5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+          >
             Try again
           </button>
         </section>
@@ -358,12 +377,18 @@ export default function MyLibraryDashboard() {
 
   if (!userId) {
     return (
-      <main className="grid min-h-[70vh] place-items-center bg-slate-50 px-4">
-        <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-bold text-slate-900">Your library is waiting</h1>
-          <p className="mt-3 text-slate-600">Sign in to see your reading progress, shelves, saved quotes, and activity.</p>
-          {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-          <Link href="/login" className="mt-6 inline-flex rounded-lg bg-orange-600 px-5 py-3 font-semibold text-white hover:bg-orange-700">
+      <main className="grid min-h-[75vh] place-items-center px-4 py-10 text-slate-100">
+        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+              <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+            </svg>
+          </span>
+          <h1 className="mt-5 text-2xl font-black tracking-tight text-white">Your library is waiting</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your reading progress, shelves, saved quotes, and activity.</p>
+          {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+          <Link href="/login" className="mt-6 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
             Log in
           </Link>
         </section>
@@ -372,318 +397,457 @@ export default function MyLibraryDashboard() {
   }
 
   return (
-    <main id="top" className="min-h-screen bg-[#f5f6f8] text-slate-900">
+    <main id="top" className="min-h-screen text-slate-100">
       <div className="mx-auto min-h-screen max-w-[1400px]">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-4 sm:px-7">
+        <header className="border-b border-white/10 bg-[#071222]/45 px-4 py-5 backdrop-blur sm:px-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-orange-700">ReadIt</p>
-              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">My Library</h1>
+              <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.9)]" />
+                ReadIt
+              </p>
+              <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">My Library</h1>
             </div>
-            <div className="flex items-center gap-3">
-              <Link href="/search" className="hidden rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:inline-flex">
-                Find a book
-              </Link>
-              <Link href="/dashboard" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                Dashboard
-              </Link>
-              <Link href="/upload" className="hidden rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-700 sm:inline-flex">
-                Upload a book
-              </Link>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <div className="hidden text-right md:block">
-                <p className="text-xs font-semibold text-slate-700">{socialCounts.followers} followers · {socialCounts.following} following</p>
-                {profile?.username !== "reader" && (
-                  <Link href={`/u/${encodeURIComponent(profile?.username ?? "")}`} className="text-xs font-medium text-orange-700 hover:underline">
-                    View public profile
-                  </Link>
-                )}
+                <p className="text-xs font-semibold text-slate-300">
+                  {socialCounts.followers} followers · {socialCounts.following} following
+                </p>
+                <p className="text-xs text-slate-500">{profileName}</p>
               </div>
-              <div className="relative h-10 w-10 overflow-hidden rounded-full bg-orange-100">
+              <div className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 font-bold text-white ring-2 ring-white/15">
                 {profile?.avatar_url ? (
                   <Image src={profile.avatar_url} alt="" fill unoptimized sizes="40px" className="object-cover" />
                 ) : (
-                  <span className="grid h-full place-items-center font-bold text-orange-800">{profileName.charAt(0).toUpperCase()}</span>
+                  <span>{profileName.charAt(0).toUpperCase()}</span>
                 )}
               </div>
             </div>
-          </header>
+          </div>
+        </header>
 
-          <nav aria-label="Library sections" className="flex gap-2 overflow-x-auto border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-            <a href="#currently-reading" className="shrink-0 rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700">Reading</a>
-            <a href="#activity" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600">Activity</a>
-            <a href="#shelves" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600">Shelves</a>
-            <a href="#quotes" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600">Quotes</a>
-            <Link href="/dashboard" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600">Dashboard</Link>
-            <Link href="/upload" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-orange-700">Upload</Link>
-            <Link href="/me/edit" className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-600">Settings</Link>
-          </nav>
+        <nav aria-label="Library sections" className="flex gap-2 overflow-x-auto border-b border-white/10 bg-[#071222]/30 px-4 py-3 lg:hidden">
+          <a href="#currently-reading" className="shrink-0 rounded-full border border-blue-400/25 bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-200">
+            Reading
+          </a>
+          <a href="#activity" className="shrink-0 rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white">
+            Activity
+          </a>
+          <a href="#shelves" className="shrink-0 rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white">
+            Shelves
+          </a>
+          <a href="#quotes" className="shrink-0 rounded-full border border-white/10 bg-white/[0.035] px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white">
+            Quotes
+          </a>
+        </nav>
 
-          <div className="space-y-7 p-4 sm:p-7">
-            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
-            {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+        <div className="space-y-7 p-4 sm:p-7">
+          {error && (
+            <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+              {notice}
+            </p>
+          )}
 
-            <section aria-label="Reading statistics" className="grid gap-4 sm:grid-cols-3">
-              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm font-medium text-slate-500">Average reading / day</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight">{formatMinutes(averageMinutes)}</p>
-                <p className="mt-1 text-xs text-slate-500">Last 7 days</p>
-              </article>
-              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm font-medium text-slate-500">Books completed</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight">{completedCount}</p>
-                <p className="mt-1 text-xs text-slate-500">Based on saved reading progress</p>
-              </article>
-              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm font-medium text-slate-500">Current reading streak</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight">{readingStreak} <span className="text-base font-semibold text-slate-500">days</span></p>
-                <p className="mt-1 text-xs text-slate-500">Days with recorded reading time</p>
-              </article>
+          <section aria-label="Reading statistics" className="grid gap-4 sm:grid-cols-3">
+            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-400">Average reading / day</p>
+                  <p className="mt-2 text-3xl font-black tracking-tight text-white">{formatMinutes(averageMinutes)}</p>
+                  <p className="mt-1 text-xs text-slate-500">Last 7 days</p>
+                </div>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                </span>
+              </div>
+            </article>
+            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-400">Books completed</p>
+                  <p className="mt-2 text-3xl font-black tracking-tight text-white">{completedCount}</p>
+                  <p className="mt-1 text-xs text-slate-500">Based on saved reading progress</p>
+                </div>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-400/20 bg-emerald-500/10 text-emerald-300">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </span>
+              </div>
+            </article>
+            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-400">Current reading streak</p>
+                  <p className="mt-2 text-3xl font-black tracking-tight text-white">
+                    {readingStreak} <span className="text-base font-semibold text-slate-400">days</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Days with recorded reading time</p>
+                </div>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 22c4 0 7-2.7 7-7 0-2.8-1.7-5.2-3.4-7.2-.7-.9-1.8-.5-1.8.6 0 1.6-.9 2.7-2 2.7-.9 0-1.2-.9-1.2-2C10.6 7.6 12 5 12 3c-3.7 2.2-7 6.2-7 12 0 4.3 3 7 7 7Z" />
+                  </svg>
+                </span>
+              </div>
+            </article>
+          </section>
+
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
+            <section
+              id="currently-reading"
+              className="min-w-0 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <SectionTitle title="Continue reading" detail="Pick up where you left off." />
+                <Link href="/search" className="text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+                  Discover books
+                </Link>
+              </div>
+              {activeProgress.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-5 py-10 text-center">
+                  <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+                      <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+                    </svg>
+                  </span>
+                  <p className="mt-3 font-semibold text-white">Your reading journey starts here</p>
+                  <p className="mt-1 text-sm text-slate-400">Open a book and your progress will appear in this space.</p>
+                  <Link
+                    href="/search"
+                    className="mt-4 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                  >
+                    Browse books
+                  </Link>
+                </div>
+              ) : (
+                <ul className="flex snap-x gap-4 overflow-x-auto pb-2">
+                  {activeProgress.slice(0, 8).map((item) => {
+                    const book = item.works;
+                    if (!book) return null;
+                    return (
+                      <li key={item.work_id} className="w-36 shrink-0 snap-start sm:w-40">
+                        <Link href={`/works/${item.work_id}/read`} className="group block">
+                          <BookCover
+                            book={book}
+                            className="aspect-[2/3] shadow-[0_18px_36px_-18px_rgba(0,0,0,0.8)] transition group-hover:-translate-y-1 group-hover:shadow-[0_22px_44px_-18px_rgba(37,99,235,0.45)]"
+                          />
+                          <h3 className="mt-2.5 line-clamp-2 text-sm font-semibold leading-snug text-white transition group-hover:text-blue-200">
+                            {book.title}
+                          </h3>
+                          <p className="mt-1 text-xs text-slate-500">{Math.round(Number(item.percent_complete))}% complete</p>
+                          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-white/10">
+                            <span
+                              className="block h-full rounded-full bg-gradient-to-r from-blue-400 to-cyan-300"
+                              style={{ width: `${Math.min(100, Math.max(0, Number(item.percent_complete)))}%` }}
+                            />
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
-              <section id="currently-reading" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                  <SectionTitle title="Continue reading" detail="Pick up where you left off." />
-                  <Link href="/search" className="text-sm font-semibold text-orange-700 hover:underline">Discover books</Link>
-                </div>
-                {activeProgress.length === 0 ? (
-                  <div className="rounded-xl bg-slate-50 px-5 py-8 text-center">
-                    <p className="font-semibold text-slate-800">Your reading journey starts here</p>
-                    <p className="mt-1 text-sm text-slate-500">Open a book and your progress will appear in this space.</p>
-                    <Link href="/search" className="mt-4 inline-flex rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700">Browse books</Link>
+            <section
+              id="activity"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="mb-5 flex items-start justify-between gap-3">
+                <SectionTitle title="Reading activity" detail="Minutes spent reading." />
+                <select
+                  aria-label="Activity chart range"
+                  value={activityRange}
+                  onChange={(event) => setActivityRange(Number(event.target.value) as 7 | 30)}
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-xs font-semibold text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                >
+                  <option value={7}>7 days</option>
+                  <option value={30}>30 days</option>
+                </select>
+              </div>
+              <div
+                role="img"
+                aria-label={`${activityRange}-day reading activity chart`}
+                className="flex h-40 items-end gap-1.5 border-b border-l border-white/10 px-2 pb-2"
+              >
+                {activityDays.map((day) => (
+                  <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2" title={`${day.date}: ${day.minutes} minutes`}>
+                    <span
+                      className="w-full rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-300 transition-all"
+                      style={{ height: `${day.minutes ? Math.max(8, (day.minutes / chartMax) * 100) : 2}%` }}
+                    />
+                    {(activityRange === 7 || Number(day.label) % 5 === 0) && (
+                      <span className="text-[10px] text-slate-500">{day.label}</span>
+                    )}
                   </div>
-                ) : (
-                  <ul className="flex snap-x gap-4 overflow-x-auto pb-2">
-                    {activeProgress.slice(0, 8).map((item) => {
-                      const book = item.works;
-                      if (!book) return null;
-                      return (
-                        <li key={item.work_id} className="w-36 shrink-0 snap-start sm:w-40">
-                          <Link href={`/works/${item.work_id}/read`} className="group block">
-                            <BookCover book={book} className="aspect-[2/3] shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-md" />
-                            <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-orange-700">{book.title}</h3>
-                            <p className="mt-1 text-xs text-slate-500">{Math.round(Number(item.percent_complete))}% complete</p>
-                            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100">
-                              <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.max(0, Number(item.percent_complete)))}%` }} />
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-
-              <section id="activity" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="mb-5 flex items-start justify-between gap-3">
-                  <SectionTitle title="Reading activity" detail="Minutes spent reading." />
-                  <select aria-label="Activity chart range" value={activityRange}
-                    onChange={(event) => setActivityRange(Number(event.target.value) as 7 | 30)}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-600">
-                    <option value={7}>7 days</option>
-                    <option value={30}>30 days</option>
-                  </select>
-                </div>
-                <div role="img" aria-label={`${activityRange}-day reading activity chart`} className="flex h-40 items-end gap-1.5 border-b border-l border-slate-200 px-2 pb-2">
-                  {activityDays.map((day) => (
-                    <div key={day.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2" title={`${day.date}: ${day.minutes} minutes`}>
-                      <span className="w-full rounded-t-md bg-gradient-to-t from-orange-600 to-amber-400 transition-all"
-                        style={{ height: `${day.minutes ? Math.max(8, (day.minutes / chartMax) * 100) : 2}%` }} />
-                      {(activityRange === 7 || Number(day.label) % 5 === 0) && (
-                        <span className="text-[10px] text-slate-400">{day.label}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {sessions.length === 0 && (
-                  <p className="mt-3 text-xs text-slate-500">Reading time starts tracking while you read a book in the reader.</p>
-                )}
-              </section>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
-              <section id="shelves" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-                  <SectionTitle title="Your shelves" detail="Organize books into personal collections." />
-                  <input value={shelfSearch} onChange={(event) => setShelfSearch(event.target.value)}
-                    aria-label="Search shelves" placeholder="Search shelves..."
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm sm:w-48" />
-                </div>
-
-                <form onSubmit={createShelf} className="mb-5 flex flex-col gap-2 sm:flex-row">
-                  <input id="new-shelf" value={shelfName} onChange={(event) => setShelfName(event.target.value)}
-                    maxLength={60} aria-label="New shelf name" placeholder="Name a new shelf"
-                    className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-                  <button type="submit" disabled={!shelfName.trim()}
-                    className="rounded-lg border border-dashed border-orange-300 bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-800 transition hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50">
-                    + New shelf
-                  </button>
-                </form>
-
-                {visibleShelves.length === 0 ? (
-                  <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                    {shelfSearch ? "No shelves match that search." : "Create your first shelf to organize your books."}
-                  </p>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {visibleShelves.map((shelf) => {
-                      const availableBooks = catalog.filter((book) =>
-                        !shelf.shelf_books.some((shelfBook) => shelfBook.work_id === book.id));
-                      return (
-                        <article key={shelf.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <h3 className="font-semibold">{shelf.name}</h3>
-                              <p className="mt-0.5 text-xs text-slate-500">{shelf.shelf_books.length} {shelf.shelf_books.length === 1 ? "book" : "books"}</p>
-                            </div>
-                          </div>
-                          <label className="mt-3 block">
-                            <span className="sr-only">Add a book to {shelf.name}</span>
-                            <select
-                              value=""
-                              onChange={(event) => {
-                                const book = availableBooks.find((candidate) => candidate.id === event.target.value);
-                                if (book) void addBookToShelf(shelf.id, book);
-                              }}
-                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-600"
-                            >
-                              <option value="">Add a book...</option>
-                              {availableBooks.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
-                            </select>
-                          </label>
-                          {shelf.shelf_books.length > 0 ? (
-                            <ul className="mt-3 space-y-2">
-                              {shelf.shelf_books.slice(0, 4).map((shelfBook) => (
-                                <li key={shelfBook.work_id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
-                                  <Link href={`/works/${shelfBook.work_id}`} className="min-w-0 truncate text-xs font-medium text-slate-700 hover:text-orange-700">
-                                    {shelfBook.works?.title ?? "Book"}
-                                  </Link>
-                                  <button type="button" onClick={() => void removeBookFromShelf(shelf.id, shelfBook.work_id)}
-                                    aria-label={`Remove ${shelfBook.works?.title ?? "book"} from ${shelf.name}`}
-                                    className="shrink-0 rounded px-2 py-1 text-xs text-slate-400 hover:bg-red-50 hover:text-red-700">
-                                    Remove
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="mt-3 text-xs text-slate-500">Add a book to get this shelf started.</p>
-                          )}
-                          {shelf.shelf_books.length > 4 && <p className="mt-2 text-xs text-slate-500">Showing 4 of {shelf.shelf_books.length} books</p>}
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              <section id="journey" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex items-start justify-between gap-2">
-                  <SectionTitle title="Reading journey" detail="Your latest books and progress." />
-                  {activeProgress.length > 5 && (
-                    <button type="button" onClick={() => setShowAllJourney((current) => !current)}
-                      className="shrink-0 text-xs font-semibold text-orange-700 hover:underline">
-                      {showAllJourney ? "Show less" : "Show all"}
-                    </button>
-                  )}
-                </div>
-                {activeProgress.length === 0 ? (
-                  <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Books you start reading will show up here.</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {activeProgress.slice(0, showAllJourney ? activeProgress.length : 5).map((item) => (
-                      <li key={item.work_id} className="flex items-center gap-3">
-                        {item.works && <BookCover book={item.works} className="h-16 w-11 shrink-0 shadow-sm" />}
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/works/${item.work_id}/read`} className="line-clamp-1 text-sm font-semibold hover:text-orange-700">
-                            {item.works?.title ?? "Book"}
-                          </Link>
-                          <p className="mt-1 text-xs text-slate-500">{Math.round(Number(item.percent_complete))}% complete</p>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, Math.max(0, Number(item.percent_complete)))}%` }} />
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
-
-            <div className="grid gap-6 xl:grid-cols-2">
-              <section id="quotes" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex items-start justify-between gap-2">
-                  <SectionTitle title="Saved quotes" detail="Passages you saved while reading." />
-                  {quotes.length > 6 && (
-                    <button type="button" onClick={() => setShowAllQuotes((current) => !current)}
-                      className="shrink-0 text-xs font-semibold text-orange-700 hover:underline">
-                      {showAllQuotes ? "Show less" : "Show all"}
-                    </button>
-                  )}
-                </div>
-                {quotes.length === 0 ? (
-                  <div className="rounded-xl bg-slate-50 px-4 py-6 text-center">
-                    <p className="text-sm text-slate-600">No saved quotes yet.</p>
-                    <p className="mt-1 text-xs text-slate-500">Select a passage in the reader and choose “Save quote”.</p>
-                  </div>
-                ) : (
-                  <ul className="space-y-3">
-                    {quotes.slice(0, showAllQuotes ? quotes.length : 6).map((quote) => (
-                      <li key={quote.id} className="rounded-xl bg-[#fffaf4] p-4">
-                        <blockquote className="border-l-2 border-orange-400 pl-3 font-serif leading-relaxed text-slate-800">
-                          “{quote.quote_text}”
-                        </blockquote>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <p className="text-xs text-slate-500">
-                            {quote.works ? `${quote.works.title} · ` : ""}
-                            {new Date(quote.created_at).toLocaleDateString()}
-                          </p>
-                          <button type="button" onClick={() => void deleteQuote(quote.id)}
-                            className="rounded px-2 py-1 text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-700">
-                            Remove
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section id="impressions" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex items-start justify-between gap-2">
-                  <SectionTitle title="Your impressions" detail="Reviews and thoughts you have shared." />
-                  {reviews.length > 5 && (
-                    <button type="button" onClick={() => setShowAllReviews((current) => !current)}
-                      className="shrink-0 text-xs font-semibold text-orange-700 hover:underline">
-                      {showAllReviews ? "Show less" : "Show all"}
-                    </button>
-                  )}
-                </div>
-                {reviews.length === 0 ? (
-                  <div className="rounded-xl bg-slate-50 px-4 py-6 text-center">
-                    <p className="text-sm text-slate-600">Your book reviews will appear here.</p>
-                    <Link href="/search" className="mt-3 inline-flex text-sm font-semibold text-orange-700 hover:underline">Find a book to review</Link>
-                  </div>
-                ) : (
-                  <ul className="space-y-3">
-                    {reviews.slice(0, showAllReviews ? reviews.length : 5).map((review) => (
-                      <li key={review.id} className="rounded-xl border border-slate-100 p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          {review.works ? (
-                            <Link href={`/works/${review.works.id}`} className="truncate text-sm font-semibold hover:text-orange-700">{review.works.title}</Link>
-                          ) : <span className="text-sm font-semibold">Book review</span>}
-                          <span className="shrink-0 text-sm font-semibold text-amber-600" aria-label={`${review.rating} out of 5 stars`}>
-                            {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
-                          </span>
-                        </div>
-                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">{review.body}</p>
-                        <p className="mt-2 text-xs text-slate-400">{new Date(review.created_at).toLocaleDateString()}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
+                ))}
+              </div>
+              {sessions.length === 0 && (
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  Reading time starts tracking while you read a book in the reader.
+                </p>
+              )}
+            </section>
           </div>
+
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
+            <section
+              id="shelves"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                <SectionTitle title="Your shelves" detail="Organize books into personal collections." />
+                <input
+                  value={shelfSearch}
+                  onChange={(event) => setShelfSearch(event.target.value)}
+                  aria-label="Search shelves"
+                  placeholder="Search shelves..."
+                  className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 sm:w-48"
+                />
+              </div>
+
+              <form onSubmit={createShelf} className="mb-5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="new-shelf"
+                  value={shelfName}
+                  onChange={(event) => setShelfName(event.target.value)}
+                  maxLength={60}
+                  aria-label="New shelf name"
+                  placeholder="Name a new shelf"
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                />
+                <button
+                  type="submit"
+                  disabled={!shelfName.trim()}
+                  className="rounded-xl border border-dashed border-blue-400/30 bg-blue-500/10 px-4 py-2.5 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  + New shelf
+                </button>
+              </form>
+
+              {visibleShelves.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-8 text-center text-sm text-slate-400">
+                  {shelfSearch ? "No shelves match that search." : "Create your first shelf to organize your books."}
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {visibleShelves.map((shelf) => {
+                    const availableBooks = catalog.filter((book) =>
+                      !shelf.shelf_books.some((shelfBook) => shelfBook.work_id === book.id));
+                    return (
+                      <article key={shelf.id} className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-semibold text-white">{shelf.name}</h3>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {shelf.shelf_books.length} {shelf.shelf_books.length === 1 ? "book" : "books"}
+                            </p>
+                          </div>
+                        </div>
+                        <label className="mt-3 block">
+                          <span className="sr-only">Add a book to {shelf.name}</span>
+                          <select
+                            value=""
+                            onChange={(event) => {
+                              const book = availableBooks.find((candidate) => candidate.id === event.target.value);
+                              if (book) void addBookToShelf(shelf.id, book);
+                            }}
+                            className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                          >
+                            <option value="">Add a book...</option>
+                            {availableBooks.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
+                          </select>
+                        </label>
+                        {shelf.shelf_books.length > 0 ? (
+                          <ul className="mt-3 space-y-2">
+                            {shelf.shelf_books.slice(0, 4).map((shelfBook) => (
+                              <li key={shelfBook.work_id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.035] px-3 py-2">
+                                <Link
+                                  href={`/works/${shelfBook.work_id}`}
+                                  className="min-w-0 truncate text-xs font-medium text-slate-300 transition hover:text-blue-200"
+                                >
+                                  {shelfBook.works?.title ?? "Book"}
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => void removeBookFromShelf(shelf.id, shelfBook.work_id)}
+                                  aria-label={`Remove ${shelfBook.works?.title ?? "book"} from ${shelf.name}`}
+                                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300"
+                                >
+                                  Remove
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-3 text-xs text-slate-500">Add a book to get this shelf started.</p>
+                        )}
+                        {shelf.shelf_books.length > 4 && (
+                          <p className="mt-2 text-xs text-slate-500">Showing 4 of {shelf.shelf_books.length} books</p>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section
+              id="journey"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <SectionTitle title="Reading journey" detail="Your latest books and progress." />
+                {activeProgress.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllJourney((current) => !current)}
+                    className="shrink-0 text-xs font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                  >
+                    {showAllJourney ? "Show less" : "Show all"}
+                  </button>
+                )}
+              </div>
+              {activeProgress.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-8 text-center text-sm text-slate-400">
+                  Books you start reading will show up here.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {activeProgress.slice(0, showAllJourney ? activeProgress.length : 5).map((item) => (
+                    <li key={item.work_id} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                      {item.works && <BookCover book={item.works} className="h-16 w-11 shrink-0 shadow-[0_14px_28px_-14px_rgba(0,0,0,0.8)]" />}
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/works/${item.work_id}/read`}
+                          className="line-clamp-1 text-sm font-semibold text-white transition hover:text-blue-200"
+                        >
+                          {item.works?.title ?? "Book"}
+                        </Link>
+                        <p className="mt-1 text-xs text-slate-500">{Math.round(Number(item.percent_complete))}% complete</p>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-blue-400 to-cyan-300"
+                            style={{ width: `${Math.min(100, Math.max(0, Number(item.percent_complete)))}%` }}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <section
+              id="quotes"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <SectionTitle title="Saved quotes" detail="Passages you saved while reading." />
+                {quotes.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllQuotes((current) => !current)}
+                    className="shrink-0 text-xs font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                  >
+                    {showAllQuotes ? "Show less" : "Show all"}
+                  </button>
+                )}
+              </div>
+              {quotes.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-8 text-center">
+                  <p className="text-sm text-slate-300">No saved quotes yet.</p>
+                  <p className="mt-1 text-xs text-slate-500">Select a passage in the reader and choose “Save quote”.</p>
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {quotes.slice(0, showAllQuotes ? quotes.length : 6).map((quote) => (
+                    <li key={quote.id} className="rounded-2xl border border-white/[0.08] bg-[#08162b]/70 p-4">
+                      <blockquote className="border-l-2 border-blue-400 pl-3 font-serif leading-relaxed text-slate-200">
+                        “{quote.quote_text}”
+                      </blockquote>
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <p className="text-xs text-slate-500">
+                          {quote.works ? `${quote.works.title} · ` : ""}
+                          {new Date(quote.created_at).toLocaleDateString()}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void deleteQuote(quote.id)}
+                          className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-300"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section
+              id="impressions"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <SectionTitle title="Your impressions" detail="Reviews and thoughts you have shared." />
+                {reviews.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllReviews((current) => !current)}
+                    className="shrink-0 text-xs font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                  >
+                    {showAllReviews ? "Show less" : "Show all"}
+                  </button>
+                )}
+              </div>
+              {reviews.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-8 text-center">
+                  <p className="text-sm text-slate-300">Your book reviews will appear here.</p>
+                  <Link href="/search" className="mt-3 inline-flex text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+                    Find a book to review
+                  </Link>
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {reviews.slice(0, showAllReviews ? reviews.length : 5).map((review) => (
+                    <li key={review.id} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        {review.works ? (
+                          <Link
+                            href={`/works/${review.works.id}`}
+                            className="truncate text-sm font-semibold text-white transition hover:text-blue-200"
+                          >
+                            {review.works.title}
+                          </Link>
+                        ) : (
+                          <span className="text-sm font-semibold text-white">Book review</span>
+                        )}
+                        <span className="shrink-0 text-sm font-semibold text-amber-300" aria-label={`${review.rating} out of 5 stars`}>
+                          {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
+                        </span>
+                      </div>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">{review.body}</p>
+                      <p className="mt-2 text-xs text-slate-500">{new Date(review.created_at).toLocaleDateString()}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
     </main>
   );

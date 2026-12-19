@@ -134,43 +134,49 @@ export default function AdminReportsQueue() {
     }
   };
 
-  if (loading) return <main className="mx-auto min-h-screen max-w-5xl p-8">Loading reports...</main>;
+  if (loading) {
+    return (
+      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
+        <p className="text-slate-400">Loading reports...</p>
+      </main>
+    );
+  }
   if (!authorized) {
     return (
-      <main className="mx-auto min-h-screen max-w-5xl p-8">
-        <h1 className="text-3xl font-bold">Book reports and copyright claims</h1>
-        {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-        {!error && <p className="mt-4 text-slate-600">Sign in with an assigned moderator account to access reports.</p>}
-        <Link href="/login" className="mt-4 inline-block text-blue-700 hover:underline">Log in</Link>
+      <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
+        <h1 className="text-3xl font-bold text-white">Book reports and copyright claims</h1>
+        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+        {!error && <p className="mt-4 text-slate-400">Sign in with an assigned moderator account to access reports.</p>}
+        <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl bg-[#fffaf4] px-4 py-8 sm:px-8">
+    <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Book reports and copyright claims</h1>
-          <p className="mt-2 text-slate-600">Claims and reports are private to the moderation team and the person who submitted them.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-white">Book reports and copyright claims</h1>
+          <p className="mt-2 text-slate-400">Claims and reports are private to the moderation team and the person who submitted them.</p>
         </div>
-        <Link href="/admin/uploads" className="font-semibold text-blue-700 hover:underline">Upload moderation</Link>
+        <Link href="/admin/uploads" className="font-semibold text-blue-300 hover:text-blue-200 hover:underline">Upload moderation</Link>
       </div>
-      {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
-      {notice && <p role="status" className="mt-5 rounded-lg bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
+      {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
+      {notice && <p role="status" className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
       {reports.length === 0 ? (
-        <p className="mt-8 rounded-xl border bg-white p-5 text-slate-600">There are no open reports.</p>
+        <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no open reports.</p>
       ) : (
         <ul className="mt-8 space-y-5">
           {reports.map((report) => (
-            <li key={report.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <li key={report.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-orange-700">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-300">
                     {report.report_type === "copyright" ? "Copyright claim" : `Content report · ${report.reason}`}
                   </p>
-                  <h2 className="mt-1 text-xl font-bold text-slate-900">
-                    <Link href={`/works/${report.work_id}`} className="hover:text-orange-700 hover:underline">
+                  <h2 className="mt-1 text-xl font-bold text-white">
+                    <Link href={`/works/${report.work_id}`} className="transition hover:text-orange-200 hover:underline">
                       {report.work_title}
                     </Link>
                   </h2>
@@ -178,51 +184,51 @@ export default function AdminReportsQueue() {
                     Submitted {new Date(report.created_at).toLocaleString()} · Status: {report.status.replace("_", " ")}
                   </p>
                 </div>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">{report.status.replace("_", " ")}</span>
+                <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-200">{report.status.replace("_", " ")}</span>
               </div>
 
               {report.report_type === "copyright" && (
-                <dl className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
-                  <div><dt className="font-semibold">Claimant</dt><dd>{report.claimant_name}</dd></div>
-                  <div><dt className="font-semibold">Contact email</dt><dd><a href={`mailto:${report.contact_email}`} className="text-blue-700 underline">{report.contact_email}</a></dd></div>
-                  <div className="sm:col-span-2"><dt className="font-semibold">Claimed work and rights</dt><dd className="whitespace-pre-wrap">{report.copyrighted_work_description}</dd></div>
-                  {report.source_url && <div className="sm:col-span-2"><dt className="font-semibold">Original work link</dt><dd className="break-all">{report.source_url}</dd></div>}
-                  <div><dt className="font-semibold">Good-faith declaration</dt><dd>{report.good_faith_confirmed ? "Confirmed" : "Not confirmed"}</dd></div>
-                  <div><dt className="font-semibold">Electronic signature</dt><dd>{report.electronic_signature}</dd></div>
+                <dl className="mt-4 grid gap-2 rounded-xl border border-white/[0.08] bg-white/[0.035] p-4 text-sm text-slate-300 sm:grid-cols-2">
+                  <div><dt className="font-semibold text-slate-200">Claimant</dt><dd>{report.claimant_name}</dd></div>
+                  <div><dt className="font-semibold text-slate-200">Contact email</dt><dd><a href={`mailto:${report.contact_email}`} className="text-blue-300 underline hover:text-blue-200">{report.contact_email}</a></dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold text-slate-200">Claimed work and rights</dt><dd className="whitespace-pre-wrap">{report.copyrighted_work_description}</dd></div>
+                  {report.source_url && <div className="sm:col-span-2"><dt className="font-semibold text-slate-200">Original work link</dt><dd className="break-all">{report.source_url}</dd></div>}
+                  <div><dt className="font-semibold text-slate-200">Good-faith declaration</dt><dd>{report.good_faith_confirmed ? "Confirmed" : "Not confirmed"}</dd></div>
+                  <div><dt className="font-semibold text-slate-200">Electronic signature</dt><dd>{report.electronic_signature}</dd></div>
                 </dl>
               )}
 
-              <div className="mt-4 rounded-xl border border-slate-200 p-4">
-                <h3 className="text-sm font-semibold">Report details</h3>
-                <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{report.details}</p>
+              <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                <h3 className="text-sm font-semibold text-slate-200">Report details</h3>
+                <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{report.details}</p>
               </div>
 
-              <label className="mt-4 grid gap-1 text-sm font-semibold">
+              <label className="mt-4 grid gap-1 text-sm font-semibold text-slate-200">
                 Private resolution note (required to close)
                 <textarea value={notes[report.id] ?? ""} maxLength={2000} rows={3}
                   onChange={(event) => setNotes((current) => ({ ...current, [report.id]: event.target.value }))}
-                  className="rounded-lg border border-slate-300 p-3 font-normal"
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what was decided. The submitter can view this note." />
               </label>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => void updateReport(report, "in_review")}
                   disabled={busyId === report.id || report.status === "in_review"}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
                   Mark in review
                 </button>
                 <button type="button" onClick={() => void updateReport(report, "resolved", true)}
                   disabled={busyId === report.id || !(notes[report.id]?.trim())}
-                  className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                  className="rounded-xl bg-red-700 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50">
                   Resolve and withdraw book
                 </button>
                 <button type="button" onClick={() => void updateReport(report, "resolved")}
                   disabled={busyId === report.id || !(notes[report.id]?.trim())}
-                  className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                  className="rounded-xl bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">
                   Resolve without withdrawing
                 </button>
                 <button type="button" onClick={() => void updateReport(report, "dismissed")}
                   disabled={busyId === report.id || !(notes[report.id]?.trim())}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50">
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50">
                   Dismiss
                 </button>
               </div>

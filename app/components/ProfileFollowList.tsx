@@ -105,31 +105,31 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
   const title = type === "followers" ? "Followers" : "Following";
 
   return (
-    <main className="min-h-screen bg-[#fffaf4] px-4 py-8 sm:px-6">
+    <main className="min-h-screen px-4 py-8 text-slate-100 sm:px-6">
       <div className="mx-auto max-w-3xl">
-        <Link href={`/u/${encodeURIComponent(username)}`} className="text-sm font-semibold text-orange-700 hover:underline">
+        <Link href={`/u/${encodeURIComponent(username)}`} className="text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
           ← Back to @{owner?.username || username}
         </Link>
-        <section className="mt-5 rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-7">
-          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{profileName}&apos;s {title.toLowerCase()}</p>
+        <section className="mt-5 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-7">
+          <h1 className="text-2xl font-bold text-white">{title}</h1>
+          <p className="mt-1 text-sm text-slate-400">{profileName}&apos;s {title.toLowerCase()}</p>
 
           {loading ? (
             <p role="status" className="py-10 text-center text-slate-500">Loading {title.toLowerCase()}...</p>
           ) : error ? (
-            <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
+            <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>
           ) : people.length === 0 ? (
-            <p className="mt-5 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-600">
+            <p className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.035] p-6 text-center text-sm text-slate-400">
               No public accounts to show here yet.
             </p>
           ) : (
-            <ul className="mt-5 divide-y divide-slate-100">
+            <ul className="mt-5 divide-y divide-white/[0.07]">
               {people.map((person) => {
                 const name = person.display_name?.trim() || person.username;
                 return (
                   <li key={person.user_id} className="flex items-center justify-between gap-4 py-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-orange-100 font-bold text-orange-800">
+                      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 font-bold text-white">
                         <span>{name.charAt(0).toUpperCase() || "?"}</span>
                         {person.avatar_url && (
                           <Image
@@ -146,11 +146,11 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-900">{name}</p>
+                        <p className="truncate font-semibold text-white">{name}</p>
                         <p className="truncate text-sm text-slate-500">@{person.username}</p>
                       </div>
                     </div>
-                    <Link href={`/u/${encodeURIComponent(person.username)}`} className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    <Link href={`/u/${encodeURIComponent(person.username)}`} className="shrink-0 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
                       View profile
                     </Link>
                   </li>

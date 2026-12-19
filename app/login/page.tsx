@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
-import { authRedirectUrl, friendlyAuthError } from "../authConfig";
+import { authRedirectUrl, friendlyAuthError, safeAuthNextPath } from "../authConfig";
+import AuthShell from "../components/AuthShell";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,7 +35,8 @@ export default function LoginPage() {
         setUnverifiedEmail(unverified);
         setErrorMsg(unverified ? "Verify your email address before logging in." : friendlyAuthError(authError.message));
       } else {
-        router.push("/");
+        const nextPath = new URLSearchParams(window.location.search).get("next");
+        router.push(nextPath ? safeAuthNextPath(nextPath) : "/");
         router.refresh();
       }
     } catch (loginError) {
@@ -68,51 +70,86 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen">
-      {/* LEFT SIDE - FORM */}
-      <div className="w-full md:w-1/2 flex items-center justify-center p-8 bg-white">
-        <div className="w-full max-w-md">
-          <div className="mb-8">
-            {/* Darkened the heading text */}
-            <h1 className="text-3xl font-bold mb-2 text-gray-900">Welcome back</h1>
-            <p className="text-gray-600">Log in to continue your journey.</p>
+    <AuthShell>
+      <section className="rounded-[1.75rem] border border-white/10 bg-[#0b1b32]/80 p-6 text-slate-100 shadow-[0_32px_80px_-32px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
+        <div className="mb-7">
+          <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">
+            ReadIt account
+          </span>
+          <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Welcome back</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Log in to continue your journey.</p>
+        </div>
+
+        {errorMsg && (
+          <div role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm font-medium text-rose-200">
+            {errorMsg}
+            {unverifiedEmail && (
+              <button
+                type="button"
+                onClick={() => void resendVerification()}
+                disabled={loading}
+                className="ml-1 font-semibold text-rose-100 underline decoration-rose-300/60 underline-offset-2 transition hover:text-white disabled:opacity-50"
+              >
+                Resend verification email
+              </button>
+            )}
           </div>
+        )}
+        {notice && (
+          <p role="status" className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+            {notice}
+          </p>
+        )}
 
-          {errorMsg && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm font-medium">
-              {errorMsg}
-              {unverifiedEmail && (
-                <button type="button" onClick={() => void resendVerification()} disabled={loading}
-                  className="ml-1 font-semibold underline disabled:opacity-50">
-                  Resend verification email
-                </button>
-              )}
-            </div>
-          )}
-          {notice && <p role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-
-          <form onSubmit={handleLogin} className="flex flex-col gap-4">
-            <div>
+        <form onSubmit={handleLogin} className="flex flex-col gap-4">
+          <div>
+            <label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-slate-200">
+              Email address
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-500" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <path d="m4 7 8 6 8-6" />
+                </svg>
+              </span>
               <input
-                type="email" 
+                id="login-email"
+                type="email"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 autoComplete="email"
-                /* Added text-gray-900 and placeholder-gray-400 */
-                className="w-full border p-3 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                placeholder="Email"
-                required 
+                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 py-3.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                placeholder="you@example.com"
+                required
               />
             </div>
+          </div>
 
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <label htmlFor="login-password" className="block text-sm font-semibold text-slate-200">
+                Password
+              </label>
+              <Link href="/forgot-password" className="text-xs font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-500" aria-hidden="true">
+                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="4" y="10" width="16" height="10" rx="2.5" />
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                </svg>
+              </span>
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                className="w-full rounded-lg border p-3 pr-14 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Password"
+                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 py-3.5 pl-11 pr-14 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                placeholder="Enter your password"
                 required
               />
               <button
@@ -120,7 +157,7 @@ export default function LoginPage() {
                 onClick={() => setShowPassword((visible) => !visible)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
-                className="absolute inset-y-0 right-0 flex items-center rounded-r-lg px-4 text-gray-600 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                className="absolute inset-y-0 right-2 my-auto flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.06] hover:text-blue-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   {showPassword ? (
@@ -139,40 +176,30 @@ export default function LoginPage() {
                 </svg>
               </button>
             </div>
-            <div className="text-right">
-              <Link href="/forgot-password" className="text-sm font-semibold text-blue-600 hover:underline">
-                Forgot password?
-              </Link>
-            </div>
+          </div>
 
-            <button 
-              type="submit" 
-              disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition disabled:opacity-50 mt-2"
-            >
-              {loading ? "Logging in..." : "Log in →"}
-            </button>
-          </form>
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-2 w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_20px_45px_-18px_rgba(59,130,246,0.95)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1b32] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading ? "Logging in..." : "Log in →"}
+          </button>
+        </form>
 
-          <p className="text-center text-gray-600 mt-8">
-            Don&apos;t have an account? <Link href="/signup" className="text-blue-600 font-bold hover:underline">Sign up</Link>
-          </p>
+        <div className="my-6 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <span className="h-px flex-1 bg-white/[0.08]" />
+          New to ReadIt
+          <span className="h-px flex-1 bg-white/[0.08]" />
         </div>
-      </div>
 
-      {/* RIGHT SIDE - IMAGE */}
-      <div className="hidden md:flex w-1/2 bg-blue-50 relative items-center justify-center overflow-hidden">
-        <div className="absolute inset-0 bg-blue-600 opacity-10"></div>
-        <img 
-          src="https://images.unsplash.com/photo-1481627834876-b7833e8f5570?q=80&w=2000&auto=format&fit=crop" 
-          alt="Books" 
-          className="object-cover w-full h-full opacity-90"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex flex-col justify-end p-12 text-white">
-          <h2 className="text-4xl font-bold mb-4">Pick up where you left off.</h2>
-          <p className="text-lg text-gray-200">Your personal library is waiting for you.</p>
-        </div>
-      </div>
-    </main>
+        <p className="text-center text-sm text-slate-400">
+          Don&apos;t have an account?{" "}
+          <Link href="/signup" className="font-bold text-blue-300 transition hover:text-blue-200 hover:underline">
+            Sign up
+          </Link>
+        </p>
+      </section>
+    </AuthShell>
   );
 }

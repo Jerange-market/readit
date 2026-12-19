@@ -23,9 +23,10 @@ export function friendlyAuthError(message: string) {
     || normalized.includes("could not create the account profile")
     || normalized.includes("could not assign a unique profile username")
     || normalized.includes("age confirmation is required")
+    || normalized.includes("acceptance of the current terms")
     || normalized.includes("terms of use is required")
     || normalized.includes("privacy notice is required")) {
-    return "Account creation hit a Supabase database setup error. Changing your username will not fix this; check Supabase Postgres logs for the signup trigger error.";
+    return "Account creation is blocked by a Supabase database setup issue. Apply supabase/migrations/202612140002_signup_repair.sql in the Supabase SQL Editor, then try again.";
   }
   if (normalized.includes("terms acceptance is missing or outdated")) {
     return "Please review and accept the current Terms of Use before creating your account.";
@@ -40,7 +41,7 @@ export function friendlyAuthError(message: string) {
     return "The email or password is incorrect.";
   }
   if (normalized.includes("rate limit") || normalized.includes("too many requests")) {
-    return "Too many attempts. Wait a moment and try again.";
+    return "Supabase is rate-limiting signup emails. Stop retrying and wait about an hour. For reliable testing, configure custom SMTP in Supabase Auth settings.";
   }
   return message;
 }

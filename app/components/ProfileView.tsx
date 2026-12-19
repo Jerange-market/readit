@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 
@@ -10,6 +11,7 @@ type Profile = {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
+  background_image_url: string | null;
   is_private: boolean;
 };
 
@@ -34,6 +36,11 @@ type ProfileViewProps = {
 
 type ProfileTab = "shelves" | "books";
 
+function isMissingBackgroundColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return error.code === "42703" || error.message?.toLowerCase().includes("background_image_url") === true;
+}
+
 function BookShelf({
   title,
   books,
@@ -52,52 +59,69 @@ function BookShelf({
   return (
     <section className="mt-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-slate-900">{title}</h2>
+        <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight text-white sm:text-xl">
+          <span aria-hidden="true" className="h-5 w-1 rounded-full bg-gradient-to-b from-blue-300 to-cyan-400" />
+          {title}
+        </h2>
         {action && (
-          <Link href={action.href} className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700">
+          <Link
+            href={action.href}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+          >
             <span aria-hidden="true" className="text-lg leading-none">+</span>
             {action.label}
           </Link>
         )}
       </div>
       {books.length === 0 ? (
-        <p className="rounded-xl bg-white px-4 py-5 text-sm text-slate-500">
-          Nothing here yet.
-        </p>
+        <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] px-5 py-10 text-center">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.035] text-slate-400">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+              <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
+            </svg>
+          </span>
+          <p className="mt-3 text-sm text-slate-400">Nothing here yet.</p>
+        </div>
       ) : (
-        <ul className="flex snap-x gap-4 overflow-x-auto pb-4">
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {books.map((book) => (
-            <li key={book.id} className="w-32 shrink-0 snap-start sm:w-36">
-              <Link href={`/works/${book.id}`} className="group block">
-                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-gradient-to-br from-amber-100 via-orange-100 to-rose-200 shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-md">
+            <li key={book.id}>
+              <Link
+                href={`/works/${book.id}`}
+                className="group block rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-3 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-1 hover:border-blue-400/30 hover:bg-[#0d2140]/80"
+              >
+                <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
                   {book.cover_url && (
-                    <img
+                    <Image
                       src={book.cover_url}
                       alt=""
-                      aria-hidden="true"
-                      className="absolute inset-0 z-10 h-full w-full object-cover"
+                      fill
+                      unoptimized
+                      sizes="(max-width: 640px) 50vw, 230px"
+                      className="z-10 object-cover"
                       onError={(event) => {
-                        event.currentTarget.style.display = "none";
+                        event.currentTarget.style.opacity = "0";
                       }}
                     />
                   )}
-                  <span className="absolute inset-0 z-0 flex items-center justify-center p-3 text-center font-serif text-sm font-bold text-slate-800">
+                  <span className="absolute inset-0 z-0 flex items-center justify-center p-3 text-center font-serif text-sm font-bold leading-snug text-white/90">
                     {book.title}
                   </span>
                   {typeof book.percent_complete === "number" && (
-                    <span className="absolute inset-x-0 bottom-0 z-20 h-1.5 bg-black/15">
+                    <span className="absolute inset-x-0 bottom-0 z-20 h-1.5 bg-black/30">
                       <span
-                        className="block h-full bg-emerald-500"
+                        className="block h-full bg-gradient-to-r from-cyan-400 to-emerald-400"
                         style={{ width: `${Math.min(100, Math.max(0, book.percent_complete))}%` }}
                       />
                     </span>
                   )}
                 </div>
-                <h3 className="mt-2 line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-blue-700">
+                <h3 className="mt-3 line-clamp-2 text-sm font-semibold leading-snug text-white transition group-hover:text-blue-200">
                   {book.title}
                 </h3>
                 {book.author_display && (
-                  <p className="mt-1 truncate text-xs text-slate-500">{book.author_display}</p>
+                  <p className="mt-1 truncate text-xs text-slate-400">{book.author_display}</p>
                 )}
               </Link>
             </li>
@@ -115,17 +139,19 @@ function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
     <div
       role="img"
       aria-label={`Profile picture for ${name}`}
-      className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-2xl font-bold text-blue-700 sm:h-20 sm:w-20"
+      className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 text-3xl font-black text-white shadow-[0_24px_50px_-20px_rgba(37,99,235,0.9)] ring-4 ring-[#0b1b32] sm:h-28 sm:w-28"
     >
       <span>{initial}</span>
       {src && (
-        <img
+        <Image
           src={src}
           alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover"
+          fill
+          unoptimized
+          sizes="(max-width: 640px) 80px, 112px"
+          className="object-cover"
           onError={(event) => {
-            event.currentTarget.style.display = "none";
+            event.currentTarget.style.opacity = "0";
           }}
         />
       )}
@@ -147,7 +173,14 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
   const followRequestInFlight = useRef(false);
+
+  useEffect(() => {
+    const handleProfileUpdated = () => setReloadToken((value) => value + 1);
+    window.addEventListener("readit-profile-updated", handleProfileUpdated);
+    return () => window.removeEventListener("readit-profile-updated", handleProfileUpdated);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -168,14 +201,42 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       if (active) setViewerId(currentUserId);
       if (active) setVerified(Boolean(authData.user?.email_confirmed_at));
 
-      const profileQuery = supabase
-        .from("profiles")
-        .select("user_id, username, display_name, bio, avatar_url, is_private");
-      const { data: profileData, error: profileError } = ownProfile
-        ? currentUserId
-          ? await profileQuery.eq("user_id", currentUserId).maybeSingle()
-          : { data: null, error: null }
-        : await profileQuery.eq("username", username ?? "").maybeSingle();
+      const baseColumns = "user_id, username, display_name, bio, avatar_url, is_private";
+      type ProfileQueryResult = { data: unknown; error: { message: string; code?: string } | null };
+      let profileResult: ProfileQueryResult;
+      if (ownProfile) {
+        if (currentUserId) {
+          profileResult = await supabase
+            .from("profiles")
+            .select(`${baseColumns}, background_image_url`)
+            .eq("user_id", currentUserId)
+            .maybeSingle();
+          if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
+            profileResult = await supabase
+              .from("profiles")
+              .select(baseColumns)
+              .eq("user_id", currentUserId)
+              .maybeSingle();
+          }
+        } else {
+          profileResult = { data: null, error: null };
+        }
+      } else {
+        profileResult = await supabase
+          .from("profiles")
+          .select(`${baseColumns}, background_image_url`)
+          .eq("username", username ?? "")
+          .maybeSingle();
+        if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
+          profileResult = await supabase
+            .from("profiles")
+            .select(baseColumns)
+            .eq("username", username ?? "")
+            .maybeSingle();
+        }
+      }
+
+      const { data: profileData, error: profileError } = profileResult;
 
       if (!active) return;
       if (profileError) {
@@ -269,7 +330,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
     return () => {
       active = false;
     };
-  }, [ownProfile, username]);
+  }, [ownProfile, reloadToken, username]);
 
   const toggleFollow = async () => {
     if (!viewerId || !verified || !profile) {
@@ -316,14 +377,27 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   };
 
   if (loading) {
-    return <main className="mx-auto min-h-screen max-w-4xl p-8">Loading profile...</main>;
+    return (
+      <main className="mx-auto min-h-screen max-w-6xl px-4 py-10 text-slate-100 sm:px-8">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/70 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
+          Loading profile...
+        </div>
+      </main>
+    );
   }
 
   if (!profile) {
     return (
-      <main className="mx-auto min-h-screen max-w-4xl p-8">
-        <p role="alert" className="text-red-600">{error}</p>
-        {!viewerId && <Link className="mt-4 inline-block text-blue-700 hover:underline" href="/login">Log in</Link>}
+      <main className="mx-auto min-h-screen max-w-4xl px-4 py-12 text-slate-100 sm:px-8">
+        <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+          <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+          {!viewerId && (
+            <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+              Log in
+            </Link>
+          )}
+        </div>
       </main>
     );
   }
@@ -340,102 +414,187 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
     : []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-6xl bg-[#fffaf4] px-4 py-6 sm:px-8">
-      <section className="rounded-2xl border border-orange-100 bg-white p-5 shadow-sm sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-4">
-            <ProfileAvatar key={profile.avatar_url ?? "placeholder"} src={profile.avatar_url} name={profile.display_name || profile.username} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+    <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
+      <section className="overflow-hidden rounded-3xl border border-white/10 bg-[#0b1b32]/75 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
+        <div className="relative h-36 overflow-hidden sm:h-52">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                "radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.55), transparent 42%), radial-gradient(circle at 82% 35%, rgba(6, 182, 212, 0.32), transparent 38%), linear-gradient(135deg, #0a1d3b 0%, #0d2a55 48%, #071426 100%)",
+            }}
+          />
+          {profile.background_image_url && (
+            <Image
+              src={profile.background_image_url}
+              alt=""
+              fill
+              unoptimized
+              sizes="(max-width: 640px) 100vw, 1152px"
+              className="object-cover"
+              onError={(event) => {
+                event.currentTarget.style.opacity = "0";
+              }}
+            />
+          )}
+          <div aria-hidden="true" className="profile-banner-fade absolute inset-0" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-slate-950/15 via-transparent to-[#0b1b32]/55"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 opacity-30"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, 0.16) 1px, transparent 1px)",
+              backgroundSize: "44px 44px",
+              maskImage: "linear-gradient(to bottom, rgba(0,0,0,0.9), transparent)",
+            }}
+          />
+          <div aria-hidden="true" className="absolute -left-16 -top-20 h-56 w-56 rounded-full bg-blue-500/25 blur-3xl" />
+          <div aria-hidden="true" className="absolute -right-10 bottom-0 h-48 w-48 rounded-full bg-cyan-400/15 blur-3xl" />
+          <span className="absolute left-5 top-5 z-10 inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/30 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100 backdrop-blur sm:left-8 sm:top-6">
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.9)]" />
+            ReadIt profile
+          </span>
+        </div>
+
+        <div className="relative px-5 pb-6 sm:px-8 sm:pb-8">
+          <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <ProfileAvatar key={profile.avatar_url ?? "placeholder"} src={profile.avatar_url} name={profile.display_name || profile.username} />
+              <div className="min-w-0 pb-1">
+                <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
                   {profile.display_name || profile.username}
                 </h1>
-                {isOwnProfile && (
-                  <Link
-                    href="/me/edit"
-                    aria-label="Edit profile"
-                    title="Edit profile"
-                    className="rounded-full p-2 text-slate-500 transition hover:bg-orange-50 hover:text-orange-700"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-                    </svg>
-                  </Link>
-                )}
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-slate-400">@{profile.username}</p>
+                  {profile.is_private && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="4" y="10" width="16" height="10" rx="2.5" />
+                        <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                      </svg>
+                      Private profile
+                    </span>
+                  )}
+                </div>
               </div>
-              <p className="mt-1 text-sm text-slate-500">@{profile.username}</p>
-              {profile.is_private && (
-                <p className="mt-1 text-xs font-medium text-slate-500">Private profile</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isOwnProfile && (
+                <Link
+                  href="/me/edit"
+                  aria-label="Edit profile"
+                  title="Edit profile"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                  </svg>
+                  Edit profile
+                </Link>
               )}
+              {!isOwnProfile && viewerId ? (
+                <>
+                  {!isBlocked && (
+                    <button
+                      onClick={toggleFollow}
+                      disabled={!verified || followUpdating}
+                      className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                        isFollowing
+                          ? "border border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
+                          : "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] hover:from-blue-500 hover:to-blue-400"
+                      }`}
+                    >
+                      {followUpdating ? "Updating..." : isFollowing ? "Following" : "+ Follow"}
+                    </button>
+                  )}
+                  <button
+                    onClick={toggleBlock}
+                    className="rounded-xl border border-white/10 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                  >
+                    {isBlocked ? "Unblock" : "Block"}
+                  </button>
+                </>
+              ) : !isOwnProfile ? (
+                <Link
+                  href="/login"
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                >
+                  Log in to follow
+                </Link>
+              ) : null}
             </div>
           </div>
 
-          <dl className="grid grid-cols-3 divide-x rounded-xl bg-orange-50 py-3 text-center sm:min-w-72">
-            <div className="px-2">
-              <dd className="text-xl font-bold text-slate-900">{counts.works}</dd>
-              <dt className="text-xs text-slate-500 sm:text-sm">Books</dt>
+          {profile.bio && (
+            <p className="mt-5 max-w-2xl whitespace-pre-wrap text-sm leading-7 text-slate-300">
+              {profile.bio}
+            </p>
+          )}
+
+          <dl className="mt-6 grid max-w-md grid-cols-3 gap-3">
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] px-3 py-4 text-center">
+              <dd className="text-2xl font-black tracking-tight text-white">{counts.works}</dd>
+              <dt className="mt-0.5 text-xs font-medium text-slate-400">Books</dt>
             </div>
-            <div className="px-2">
-              <dd className="text-xl font-bold text-slate-900">
-                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="hover:text-orange-700">{counts.followers}</Link>
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] px-3 py-4 text-center transition hover:border-blue-400/25 hover:bg-blue-500/[0.08]">
+              <dd className="text-2xl font-black tracking-tight text-white">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="transition hover:text-blue-200">
+                  {counts.followers}
+                </Link>
               </dd>
-              <dt className="text-xs text-slate-500 sm:text-sm">
-                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="hover:text-orange-700">Followers</Link>
+              <dt className="mt-0.5 text-xs font-medium text-slate-400">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/followers`} className="transition hover:text-blue-200">
+                  Followers
+                </Link>
               </dt>
             </div>
-            <div className="px-2">
-              <dd className="text-xl font-bold text-slate-900">
-                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="hover:text-orange-700">{counts.following}</Link>
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] px-3 py-4 text-center transition hover:border-blue-400/25 hover:bg-blue-500/[0.08]">
+              <dd className="text-2xl font-black tracking-tight text-white">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="transition hover:text-blue-200">
+                  {counts.following}
+                </Link>
               </dd>
-              <dt className="text-xs text-slate-500 sm:text-sm">
-                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="hover:text-orange-700">Following</Link>
+              <dt className="mt-0.5 text-xs font-medium text-slate-400">
+                <Link href={`/u/${encodeURIComponent(profile.username)}/following`} className="transition hover:text-blue-200">
+                  Following
+                </Link>
               </dt>
             </div>
           </dl>
-        </div>
 
-        {profile.bio && (
-          <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-            {profile.bio}
-          </p>
-        )}
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {!isOwnProfile && viewerId ? (
-            <>
-              {!isBlocked && (
-                <button onClick={toggleFollow} disabled={!verified || followUpdating}
-                  className="rounded-lg bg-orange-600 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
-                  {followUpdating ? "Updating..." : isFollowing ? "Following" : "+ Follow"}
-                </button>
-              )}
-              <button onClick={toggleBlock}
-                className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                {isBlocked ? "Unblock" : "Block"}
-              </button>
-            </>
-          ) : !isOwnProfile ? (
-            <Link href="/login" className="rounded-lg bg-orange-600 px-5 py-2 text-sm font-semibold text-white hover:bg-orange-700">
-              Log in to follow
-            </Link>
-          ) : null}
+          {!isOwnProfile && viewerId && !verified && (
+            <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3.5 py-2.5 text-sm text-amber-200">
+              Verify your email before following or blocking readers.
+            </p>
+          )}
         </div>
-        {!isOwnProfile && viewerId && !verified && (
-          <p className="mt-3 text-sm text-amber-700">Verify your email before following or blocking readers.</p>
-        )}
       </section>
 
-      {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-      {notice && <p role="status" className="mt-4 text-green-700">{notice}</p>}
+      {error && (
+        <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          {notice}
+        </p>
+      )}
 
       {blockedProfile ? (
-        <p className="mt-6 rounded-xl bg-white p-5 text-slate-700">
+        <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-6 text-sm text-slate-300">
           You blocked this reader. Unblock them to view their profile content.
         </p>
       ) : (
         <>
-          <nav aria-label="Profile sections" className="mt-6 flex gap-7 overflow-x-auto border-b border-orange-200">
+          <nav aria-label="Profile sections" className="mt-7 flex gap-7 overflow-x-auto border-b border-white/10">
             {([
               ["shelves", "Shelves"],
               ["books", "Books"],
@@ -446,8 +605,8 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                 aria-current={activeTab === tab ? "page" : undefined}
                 className={`shrink-0 border-b-2 px-1 pb-3 text-sm font-semibold transition ${
                   activeTab === tab
-                    ? "border-orange-600 text-orange-700"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
+                    ? "border-blue-400 text-blue-200"
+                    : "border-transparent text-slate-400 hover:text-white"
                 }`}
               >
                 {label}
@@ -475,7 +634,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                 <BookShelf title="Books you uploaded" books={works} />
               </>
             ) : (
-              <p className="mt-6 rounded-xl bg-white p-5 text-sm text-slate-600">
+              <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-5 text-sm text-slate-400">
                 Books in progress are only visible to the profile owner.
               </p>
             )

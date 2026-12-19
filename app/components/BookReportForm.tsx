@@ -84,9 +84,9 @@ export default function BookReportForm({
   };
 
   return (
-    <section aria-labelledby={`book-report-${workId}`} className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
-      <h2 id={`book-report-${workId}`} className="font-semibold text-slate-900">Report a concern</h2>
-      <p className="mt-1 text-sm text-slate-600">
+    <section aria-labelledby={`book-report-${workId}`} className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+      <h2 id={`book-report-${workId}`} className="font-semibold text-white">Report a concern</h2>
+      <p className="mt-1 text-sm text-slate-400">
         Report a problem with this book or submit a copyright claim. Claims are reviewed privately.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -94,47 +94,47 @@ export default function BookReportForm({
           setReportType("content");
           setOpen(true);
           setError("");
-        }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        }} className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
           Report this book
         </button>
         <button type="button" onClick={() => {
           setReportType("copyright");
           setOpen(true);
           setError("");
-        }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        }} className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
           Submit a copyright claim
         </button>
-        {userId && <Link href="/reports" className="rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:underline">My reports</Link>}
+        {userId && <Link href="/reports" className="rounded-xl px-3 py-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">My reports</Link>}
       </div>
 
-      {notice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-      {error && !open && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {notice && <p role="status" className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
+      {error && !open && <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
 
       {open && (
-        <form onSubmit={submitReport} className="mt-4 grid gap-3 border-t border-slate-200 pt-4">
+        <form onSubmit={submitReport} className="mt-4 grid gap-3 border-t border-white/10 pt-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="font-semibold text-slate-900">
+              <h3 className="font-semibold text-white">
                 {reportType === "copyright" ? "Copyright claim" : "Report book content"}
               </h3>
-              <p className="text-sm text-slate-600">Book: {workTitle}</p>
+              <p className="text-sm text-slate-400">Book: {workTitle}</p>
             </div>
             <button type="button" aria-label="Close report form" onClick={() => setOpen(false)}
-              className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">Close</button>
+              className="rounded-lg px-2 py-1 text-slate-400 transition hover:bg-white/[0.06] hover:text-white">Close</button>
           </div>
 
           {!userId ? (
-            <p className="text-sm text-slate-700">
-              <Link href="/login" className="font-semibold text-blue-700 hover:underline">Log in</Link> to submit a report.
+            <p className="text-sm text-slate-300">
+              <Link href="/login" className="font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link> to submit a report.
             </p>
           ) : !verified ? (
-            <p className="text-sm text-amber-800">Verify your email before submitting a report.</p>
+            <p className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-sm text-amber-200">Verify your email before submitting a report.</p>
           ) : (
             <>
               {reportType === "content" ? (
-                <label className="grid gap-1 text-sm font-medium">
+                <label className="grid gap-1 text-sm font-semibold text-slate-200">
                   Reason
-                  <select value={reason} onChange={(event) => setReason(event.target.value)} className="rounded-lg border p-2">
+                  <select value={reason} onChange={(event) => setReason(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                     <option value="spam">Spam or misleading promotion</option>
                     <option value="harmful">Harmful or inappropriate content</option>
                     <option value="misleading">Misleading book information</option>
@@ -143,53 +143,53 @@ export default function BookReportForm({
                 </label>
               ) : (
                 <>
-                  <label className="grid gap-1 text-sm font-medium">
+                  <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Your name or rights-holder organization
                     <input required minLength={2} maxLength={160} value={claimantName}
-                      onChange={(event) => setClaimantName(event.target.value)} className="rounded-lg border p-2" />
+                      onChange={(event) => setClaimantName(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
-                  <label className="grid gap-1 text-sm font-medium">
+                  <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Contact email
                     <input required type="email" maxLength={320} value={contactEmail}
-                      onChange={(event) => setContactEmail(event.target.value)} className="rounded-lg border p-2" />
+                      onChange={(event) => setContactEmail(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
-                  <label className="grid gap-1 text-sm font-medium">
+                  <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Describe the copyrighted work and your rights in it
                     <textarea required minLength={10} maxLength={3000} rows={3}
                       value={copyrightedWorkDescription} onChange={(event) => setCopyrightedWorkDescription(event.target.value)}
-                      className="rounded-lg border p-3" />
+                      className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
-                  <label className="grid gap-1 text-sm font-medium">
+                  <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Link to the original work (optional)
                     <input type="url" maxLength={2000} value={sourceUrl}
-                      onChange={(event) => setSourceUrl(event.target.value)} className="rounded-lg border p-2" />
+                      onChange={(event) => setSourceUrl(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
-                  <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <label className="flex items-start gap-2 text-sm text-slate-300">
                     <input required type="checkbox" checked={goodFaithConfirmed}
                       onChange={(event) => setGoodFaithConfirmed(event.target.checked)} className="mt-1" />
                     <span>I have a good-faith belief that this use is not authorized by the rights holder, their agent, or law.</span>
                   </label>
-                  <label className="grid gap-1 text-sm font-medium">
+                  <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Electronic signature (type your full name)
                     <input required minLength={2} maxLength={160} value={electronicSignature}
-                      onChange={(event) => setElectronicSignature(event.target.value)} className="rounded-lg border p-2" />
+                      onChange={(event) => setElectronicSignature(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                 </>
               )}
 
-              <label className="grid gap-1 text-sm font-medium">
+              <label className="grid gap-1 text-sm font-semibold text-slate-200">
                 {reportType === "copyright" ? "Details of the claimed infringement" : "Details"}
                 <textarea required minLength={10} maxLength={5000} rows={4} value={details}
                   onChange={(event) => setDetails(event.target.value)}
-                  className="rounded-lg border p-3"
+                  className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what is wrong and where moderators can find it." />
               </label>
-              {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+              {error && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
               <p className="text-xs text-slate-500">
                 This report is sent to ReadIt moderators and is not shown publicly. The form does not provide legal advice.
               </p>
               <button type="submit" disabled={busy}
-                className="w-fit rounded-lg bg-orange-600 px-4 py-2.5 font-semibold text-white hover:bg-orange-700 disabled:opacity-50">
+                className="w-fit rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-500 disabled:opacity-50">
                 {busy ? "Submitting..." : "Submit privately"}
               </button>
             </>
