@@ -608,10 +608,6 @@ export default function FypDashboard() {
     });
   }, [books, filter]);
 
-  const creatorCount = useMemo(
-    () => new Set(books.map((book) => book.uploaded_by).filter(Boolean)).size,
-    [books]
-  );
   const featured = visibleBooks[0] ?? null;
   const feedBooks = visibleBooks.slice(1);
   const displayedFeed = showAll ? feedBooks : feedBooks.slice(0, 6);
@@ -720,34 +716,7 @@ export default function FypDashboard() {
       </div>
 
 <main className="relative mx-auto w-full max-w-[1380px] px-4 pb-14 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-20">
-            <section className="flex flex-wrap items-end justify-between gap-5">
-              <div className="min-w-0 max-w-3xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-400 shadow-[0_0_12px_rgba(96,165,250,0.95)]" />
-                  Trending from ReadIt creators
-                </div>
-                <h1 className="mt-4 text-3xl font-black tracking-[-0.03em] text-white sm:text-4xl lg:text-5xl">
-                  For You <span className="bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">Page</span>
-                </h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400 sm:text-[15px]">
-                  Discover books written and published by people in the ReadIt community. The feed is ranked by real
-                  reader likes, ratings, and momentum — only creator-published books make it here.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 backdrop-blur">
-                  <p className="text-xl font-black tracking-tight text-white">{loading ? "—" : books.length}</p>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Creator books</p>
-                </div>
-                <div className="hidden rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 backdrop-blur sm:block">
-                  <p className="text-xl font-black tracking-tight text-white">{loading ? "—" : creatorCount}</p>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Creators</p>
-                </div>
-              </div>
-            </section>
-
-            <div className="mt-6 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="FYP filters">
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="FYP filters">
               {FILTERS.map((item) => {
                 const active = filter === item.id;
                 return (
