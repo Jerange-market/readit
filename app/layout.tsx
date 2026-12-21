@@ -3,6 +3,8 @@ import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
 import Navigation from "./components/Navigation";
+import PreferenceSync from "./components/PreferenceSync";
+import ToastHost from "./components/ToastHost";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -25,7 +27,9 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <Navigation />
         </Suspense>
+        <PreferenceSync />
         {children}
+        <ToastHost />
       </body>
     </html>
   );

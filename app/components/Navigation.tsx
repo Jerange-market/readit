@@ -364,6 +364,13 @@ export default function Navigation() {
                 </svg>
                 Browse books
               </Link>
+              <Link href="/settings" onClick={closeMenu} aria-current={pathname === "/settings" ? "page" : undefined} className={drawerLinkClass("/settings")}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z" />
+                </svg>
+                Settings
+              </Link>
               {accountReady && (
                 <>
                   <Link href="/me" onClick={closeMenu} aria-current={pathname === "/me" ? "page" : undefined} className={drawerLinkClass("/me")}>
@@ -392,42 +399,7 @@ export default function Navigation() {
               )}
             </nav>
 
-            <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Account</p>
-            <nav aria-label="Account" className="space-y-1">
-              {accountReady && (
-                <>
-                  <Link href={profileHref} onClick={closeMenu} className={drawerLinkClass(profileHref)}>
-                    Your profile
-                  </Link>
-                  {profileUsername && (
-                    <>
-                      <Link
-                        href={`/u/${encodeURIComponent(profileUsername)}/followers`}
-                        onClick={closeMenu}
-                        className={drawerLinkClass(`/u/${encodeURIComponent(profileUsername)}/followers`)}
-                      >
-                        Followers
-                      </Link>
-                      <Link
-                        href={`/u/${encodeURIComponent(profileUsername)}/following`}
-                        onClick={closeMenu}
-                        className={drawerLinkClass(`/u/${encodeURIComponent(profileUsername)}/following`)}
-                      >
-                        Following
-                      </Link>
-                    </>
-                  )}
-                  <Link href="/me/edit" onClick={closeMenu} className={drawerLinkClass("/me/edit")}>
-                    Profile settings
-                  </Link>
-                  <Link href="/reports" onClick={closeMenu} className={drawerLinkClass("/reports")}>
-                    My reports
-                  </Link>
-                  <Link href="/notifications" onClick={closeMenu} className={drawerLinkClass("/notifications")}>
-                    Notifications
-                  </Link>
-                </>
-              )}
+            <nav aria-label="Account" className="mt-7 space-y-1 border-t border-white/10 pt-4">
               {user ? (
                 <button
                   type="button"

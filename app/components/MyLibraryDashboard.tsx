@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+import { showToast } from "../lib/toast";
 
 type Book = {
   id: string;
@@ -117,7 +118,6 @@ export default function MyLibraryDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
-  const [notice, setNotice] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [shelfName, setShelfName] = useState("");
   const [shelfSearch, setShelfSearch] = useState("");
@@ -288,7 +288,6 @@ export default function MyLibraryDashboard() {
     const name = shelfName.trim();
     if (!name) return;
     setError("");
-    setNotice("");
 
     const { data, error: createError } = await supabase.from("library_shelves")
       .insert({ user_id: userId, name })
@@ -300,12 +299,11 @@ export default function MyLibraryDashboard() {
     }
     setShelves((current) => [...current, data as unknown as Shelf]);
     setShelfName("");
-    setNotice(`"${name}" shelf created.`);
+    showToast(`"${name}" shelf created.`);
   };
 
   const addBookToShelf = async (shelfId: string, book: Book) => {
     setError("");
-    setNotice("");
     const { error: addError } = await supabase.from("shelf_books").insert({
       shelf_id: shelfId,
       work_id: book.id,
@@ -317,7 +315,7 @@ export default function MyLibraryDashboard() {
     setShelves((current) => current.map((shelf) => shelf.id === shelfId
       ? { ...shelf, shelf_books: [...shelf.shelf_books, { work_id: book.id, works: book }] }
       : shelf));
-    setNotice(`"${book.title}" added to your shelf.`);
+    showToast(`"${book.title}" added to your shelf.`);
   };
 
   const removeBookFromShelf = async (shelfId: string, bookId: string) => {
@@ -450,11 +448,6 @@ export default function MyLibraryDashboard() {
           {error && (
             <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
               {error}
-            </p>
-          )}
-          {notice && (
-            <p role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-              {notice}
             </p>
           )}
 

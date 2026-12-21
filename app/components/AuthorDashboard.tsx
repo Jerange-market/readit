@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
+import { showToast } from "../lib/toast";
 
 type UploadedBook = {
   id: string;
@@ -97,7 +98,6 @@ export default function AuthorDashboard() {
   const [editDescription, setEditDescription] = useState("");
   const [savingBook, setSavingBook] = useState(false);
   const [withdrawingBookId, setWithdrawingBookId] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -226,7 +226,6 @@ export default function AuthorDashboard() {
 
   const beginEditing = (book: UploadedBook) => {
     setError("");
-    setNotice("");
     setEditingBookId(book.id);
     setEditTitle(book.title);
     setEditAuthor(book.author_display ?? "");
@@ -238,7 +237,6 @@ export default function AuthorDashboard() {
     if (!editingBookId) return;
     setSavingBook(true);
     setError("");
-    setNotice("");
     const { error: saveError } = await supabase.rpc("update_my_published_work", {
       p_work_id: editingBookId,
       p_title: editTitle.trim(),
@@ -262,14 +260,13 @@ export default function AuthorDashboard() {
         }
       : book));
     setEditingBookId(null);
-    setNotice("Book details updated.");
+    showToast("Book details updated.");
   };
 
   const withdrawBook = async (book: UploadedBook) => {
     if (!window.confirm(`Withdraw “${book.title}” from public reading? The book will not be deleted.`)) return;
     setWithdrawingBookId(book.id);
     setError("");
-    setNotice("");
     const { error: withdrawError } = await supabase.rpc("withdraw_my_published_work", {
       p_work_id: book.id,
     });
@@ -282,7 +279,7 @@ export default function AuthorDashboard() {
     }
     setBooks((current) => current.filter((item) => item.id !== book.id));
     if (editingBookId === book.id) setEditingBookId(null);
-    setNotice(`“${book.title}” is no longer public. It was not deleted.`);
+    showToast(`“${book.title}” is no longer public. It was not deleted.`);
   };
 
   return (
@@ -339,11 +336,6 @@ export default function AuthorDashboard() {
         {error && (
           <p role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
             {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-            {notice}
           </p>
         )}
 

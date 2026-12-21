@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import { showToast } from "../lib/toast";
 
 type UploadItem = {
   id: string;
@@ -36,7 +37,6 @@ export default function AdminUploadsQueue() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const loadQueue = useCallback(async () => {
     const { data, error: queueError } = await supabase
@@ -163,7 +163,6 @@ export default function AdminUploadsQueue() {
     }
     setBusyId(upload.id);
     setError("");
-    setNotice("");
 
     let publicCoverUrl: string | null = null;
     let publicCoverPath: string | null = null;
@@ -218,13 +217,12 @@ export default function AdminUploadsQueue() {
         .remove([upload.cover_path]);
       if (cleanupError) noticeText += ` Private cover cleanup failed: ${cleanupError.message}`;
     }
-    setNotice(noticeText);
+    showToast(noticeText);
   };
 
   const rejectUpload = async (upload: UploadItem) => {
     setBusyId(upload.id);
     setError("");
-    setNotice("");
     const { error: rejectionError } = await supabase.rpc("reject_book_upload", {
       p_upload_id: upload.id,
       p_reviewer_note: notes[upload.id] ?? "",
@@ -244,7 +242,7 @@ export default function AdminUploadsQueue() {
         .remove([upload.cover_path]);
       if (cleanupError) noticeText += ` Private cover cleanup failed: ${cleanupError.message}`;
     }
-    setNotice(noticeText);
+    showToast(noticeText);
   };
 
   if (loading) {
@@ -274,7 +272,6 @@ export default function AdminUploadsQueue() {
       </div>
 
       {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-      {notice && <p role="status" className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
       {uploads.length === 0 && !error ? (
         <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no submissions awaiting review.</p>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+import { showToast } from "../lib/toast";
 
 type AccountStatus = "active" | "suspended" | "banned";
 type AccountRole = "user" | "moderator" | "admin";
@@ -46,7 +47,6 @@ export default function AdminAccountsManager() {
   const [busyUsername, setBusyUsername] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const requestId = useRef(0);
 
   const loadProfiles = useCallback(async (searchTerm: string) => {
@@ -126,7 +126,6 @@ export default function AdminAccountsManager() {
     if (!verified && !window.confirm(`Remove the verified badge from @${profile.username}?`)) return;
     setBusyUsername(profile.username);
     setError("");
-    setNotice("");
     const { error: actionError } = await supabase.rpc("admin_set_reader_verification", {
       p_username: profile.username,
       p_verified: verified,
@@ -139,7 +138,7 @@ export default function AdminAccountsManager() {
     setProfiles((current) => current.map((item) => item.user_id === profile.user_id
       ? { ...item, is_verified: verified }
       : item));
-    setNotice(verified
+    showToast(verified
       ? `@${profile.username} is now verified. They received a congratulations notification.`
       : `@${profile.username} is no longer verified.`);
   };
@@ -153,7 +152,6 @@ export default function AdminAccountsManager() {
     if (!window.confirm(confirmation)) return;
     setBusyUsername(profile.username);
     setError("");
-    setNotice("");
     const { error: actionError } = await supabase.rpc("admin_set_account_status", {
       p_username: profile.username,
       p_status: status,
@@ -166,7 +164,7 @@ export default function AdminAccountsManager() {
     setProfiles((current) => current.map((item) => item.user_id === profile.user_id
       ? { ...item, account_status: status }
       : item));
-    setNotice(status === "active"
+    showToast(status === "active"
       ? `@${profile.username} has been restored to active.`
       : status === "suspended"
         ? `@${profile.username} has been suspended.`
@@ -247,11 +245,6 @@ export default function AdminAccountsManager() {
         {error && (
           <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">
             {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-            {notice}
           </p>
         )}
 

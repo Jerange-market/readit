@@ -15,13 +15,7 @@ import {
   type UserNotification,
 } from "../lib/notifications";
 import NotificationMessage from "./NotificationMessage";
-
-type ToastNotice = {
-  id: string;
-  message: string;
-  href: string;
-  unavailable: boolean;
-};
+import { showToast } from "../lib/toast";
 
 export default function NotificationBell({ userId }: { userId: string }) {
   const router = useRouter();
@@ -30,22 +24,35 @@ export default function NotificationBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<ToastNotice | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const notificationsRef = useRef<UserNotification[]>([]);
   const knownIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
-  const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((notification: UserNotification) => {
-    setToast({
-      id: notification.id,
-      message: notification.message,
-      href: notification.href,
-      unavailable: notification.unavailable,
-    });
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 7_000);
-  }, []);
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
+
+  const openToastNotification = useCallback(async (notification: UserNotification) => {
+    if (notification.unavailable) return;
+    const wasUnread = notificationsRef.current.some((item) => item.id === notification.id && !item.read_at);
+    if (wasUnread) {
+      const readAt = new Date().toISOString();
+      const { error: updateError } = await supabase
+        .from("notifications")
+        .update({ read_at: readAt })
+        .eq("id", notification.id)
+        .eq("user_id", userId)
+        .is("read_at", null);
+      if (!updateError) {
+        setNotifications((current) => current.map((item) => (
+          item.id === notification.id ? { ...item, read_at: item.read_at ?? readAt } : item
+        )));
+        setUnreadCount((current) => Math.max(0, current - 1));
+      }
+    }
+    router.push(notification.href);
+  }, [router, userId]);
 
   const showBrowserNotification = useCallback((notification: UserNotification) => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
@@ -90,7 +97,13 @@ export default function NotificationBell({ userId }: { userId: string }) {
     if (initializedRef.current) {
       const fresh = rows.find((item) => !knownIdsRef.current.has(item.id) && !item.read_at);
       if (fresh) {
-        showToast(fresh);
+        showToast(fresh.message, {
+          tone: "info",
+          title: "New notification",
+          action: fresh.unavailable
+            ? undefined
+            : { label: "View", onClick: () => void openToastNotification(fresh) },
+        });
         showBrowserNotification(fresh);
       }
     }
@@ -99,7 +112,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
     setNotifications(rows);
     setUnreadCount(countResult.count);
     setLoading(false);
-  }, [showBrowserNotification, showToast, userId]);
+  }, [openToastNotification, showBrowserNotification, userId]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void loadNotifications(), 0);
@@ -153,10 +166,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
     };
   }, [open]);
 
-  useEffect(() => () => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-  }, []);
-
   const markGroupRead = async (group: NotificationGroup) => {
     const unreadIds = group.items.filter((item) => !item.read_at).map((item) => item.id);
     if (unreadIds.length === 0) return true;
@@ -201,31 +210,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
     }
     setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? readAt })));
     setUnreadCount(0);
-  };
-
-  const openToast = async () => {
-    if (!toast) return;
-    const currentToast = toast;
-    setToast(null);
-    if (currentToast.unavailable) return;
-
-    const wasUnread = notifications.some((item) => item.id === currentToast.id && !item.read_at);
-    if (wasUnread) {
-      const readAt = new Date().toISOString();
-      const { error: updateError } = await supabase
-        .from("notifications")
-        .update({ read_at: readAt })
-        .eq("id", currentToast.id)
-        .eq("user_id", userId)
-        .is("read_at", null);
-      if (!updateError) {
-        setNotifications((current) => current.map((item) => (
-          item.id === currentToast.id ? { ...item, read_at: item.read_at ?? readAt } : item
-        )));
-        setUnreadCount((current) => Math.max(0, current - 1));
-      }
-    }
-    router.push(currentToast.href);
   };
 
   const groups = useMemo(
@@ -298,7 +282,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
             <Link href="/notifications" onClick={() => setOpen(false)} className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
               View all notifications
             </Link>
-            <Link href="/notifications#preferences" onClick={() => setOpen(false)} className="font-semibold text-slate-400 transition hover:text-slate-200 hover:underline">
+            <Link href="/settings#notifications" onClick={() => setOpen(false)} className="font-semibold text-slate-400 transition hover:text-slate-200 hover:underline">
               Settings
             </Link>
           </div>
@@ -360,34 +344,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
             </ul>
           )}
         </section>
-      )}
-
-      {toast && (
-        <div
-          role="status"
-          className="fixed bottom-4 right-4 z-[90] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-blue-400/25 bg-[#0b1b32]/95 p-4 text-slate-100 shadow-[0_24px_70px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-300">New notification</p>
-          <p className="mt-1.5 text-sm leading-5 text-slate-100">{toast.message}</p>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
-            >
-              Dismiss
-            </button>
-            {!toast.unavailable && (
-              <button
-                type="button"
-                onClick={() => void openToast()}
-                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500"
-              >
-                View
-              </button>
-            )}
-          </div>
-        </div>
       )}
     </div>
   );

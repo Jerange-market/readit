@@ -29,6 +29,8 @@ use Supabase. Apply the migrations in order in the Supabase SQL Editor:
 22. [`202612210001_notification_experience.sql`](./supabase/migrations/202612210001_notification_experience.sql)
 23. [`202612210002_profile_change_cooldowns.sql`](./supabase/migrations/202612210002_profile_change_cooldowns.sql)
 24. [`202612210003_follow_requirements.sql`](./supabase/migrations/202612210003_follow_requirements.sql)
+25. [`202612210004_follow_access_and_scale.sql`](./supabase/migrations/202612210004_follow_access_and_scale.sql)
+26. [`202612210005_instant_book_publishing.sql`](./supabase/migrations/202612210005_instant_book_publishing.sql)
 
 The first migration expects the existing `public.works` catalog table and a
 Supabase Auth project. The second creates a public profile-picture bucket with
@@ -38,9 +40,9 @@ The third migration adds the book cover URL field and allows users to update
 their own usernames.
 The fourth migration validates that saved reading progress points to a page in
 the selected book and creates a private book-upload and approval workflow.
-Uploads are limited to 1 MB.
+Uploads are limited to 10 MB.
 The fifth migration adds optional, private cover-image submissions. Covers
-become public only when their book is approved; JPG, PNG, and WebP files up to
+become public when their book is published; JPG, PNG, and WebP files up to
 3 MB are supported.
 The sixth migration adds private reading-time sessions, personal book shelves,
 and saved quotes for the My Library dashboard.
@@ -71,13 +73,24 @@ Migration 9 depends on migration 5: migration 5 adds `uploads.cover_path` and
 migration 9 is run first, that policy fails and the rest of the file is not
 applied.
 
-**Upload scanning is deliberately fail-closed.** New submissions stay private
-and quarantined and cannot be previewed or published until a trusted malware
-scanner marks them clean. No scanner service is configured by this repository.
-When one is deployed, its trusted server-side integration can call
-`public.record_upload_scan_result` with the Supabase `service_role` credential.
-Never expose that credential to a browser or client application. Until that
-integration exists, submissions will remain quarantined.
+**Book uploads publish immediately after automated validation.** The `/upload`
+form accepts TXT, PDF, and DOCX files up to 10 MB, extracts the text on the
+server, and publishes the resulting book without a manual review queue. Active
+accounts can upload; the older quarantine and moderator-approval path remains in
+the database for legacy pending submissions. No malware scanner or AI moderation
+service is configured by this repository, so validation is limited to file
+signatures, size limits, and readable-text extraction. Readers can still report
+books and submit copyright claims, and moderators handle those reports at
+`/admin/reports`. If a trusted scanner is deployed later, its server-side
+integration can call `public.record_upload_scan_result` with the Supabase
+`service_role` credential. Never expose that credential to a browser or client
+application.
+
+The twenty-sixth migration switches new uploads to instant publishing: active
+accounts can submit, the book file limit is 10 MB, and the owner-authorized
+`publish_my_upload` function creates the public work, chapter, and pages. The
+upload stays private in storage; only the extracted book text is published.
+ReadIt has no payment or checkout flow for publishing.
 
 Authors can edit the metadata of their published books or withdraw them from
 public reading; withdrawal keeps the book record and content rather than
@@ -153,10 +166,14 @@ moderator note, and a trigger change so only a new review notifies the author
 (not later edits). It also adds the notification tables to the
 `supabase_realtime` publication for live bell updates, notification-center
 updates, and moderation queue badges. The `/notifications` page lets signed-in
-readers filter, mark read/unread, delete, clear read notifications, and manage
-notification preferences. Browser notifications use the browser Notification
-API for important updates while ReadIt is open; no email or closed-tab push
-provider is configured by this repository.
+readers filter, mark read/unread, delete, and clear read notifications.
+Notification preferences (`likes`, `follows`, and `reviews`) and browser
+notification controls now live on the `/settings` page. Browser notifications
+use the browser Notification API for important updates while ReadIt is open; no
+email or closed-tab push provider is configured by this repository. Action
+feedback and new-notification alerts appear as small bottom-centered rounded toast
+popups with a close button and auto-dismiss after 15 seconds instead of inline
+success banners; form and load errors remain inline where context is needed.
 
 The twenty-third migration adds profile identity change cooldowns. Readers can
 change their username once every 30 days and their display name once every 7
@@ -165,16 +182,49 @@ database trigger enforces the same limits even if a client bypasses the form.
 Existing accounts may make their first change immediately; later changes are
 subject to the cooldown.
 
+The twenty-fourth migration allows any active reader to insert follows without
+account verification. The twenty-fifth migration extends that to blocks,
+prevents follows targeting suspended or banned accounts, adds indexes for
+follower/following counts and paginated lists, and adds
+`list_my_blocked_accounts()` so Settings can show a reader's blocked accounts
+even though profile RLS hides blocked profiles. The profile follower/following
+pages load 50 accounts at a time with **Load more** so accounts with more than
+1,000 followers or following remain accessible. There is no per-account follower
+or following limit.
+
+## Settings
+
+The `/settings` page opens from the gear-icon **Settings** link in the slide-out
+menu, placed beside Browse books. It presents a grouped menu with icon rows for
+Account, Reading, Activity, and Support; tapping a row opens that section's
+dedicated detail view with a back button, and section hashes such as
+`/settings#notifications` open the matching detail view directly. The page
+includes account overview links, reading
+defaults (page theme, text size, and serif/sans typeface with a live preview),
+appearance and accessibility controls (reduce motion), notification preferences
+and browser alerts, privacy controls (private profile toggle and a blocked-account
+list with Unblock), security controls (password reset email and sign out), and
+legal/support links. Reading and accessibility preferences are saved locally in
+the browser and shared with the reader; account, notification, privacy, and
+security settings use the existing Supabase tables and RLS policies. Signed-out
+visitors can still change local reading and accessibility preferences and open
+legal links, while account-bound sections prompt them to sign in. The
+blocked-account list uses the `list_my_blocked_accounts()` RPC added in
+migration 25; no separate Settings migration is required.
+
 ## Global book catalog search
 
 The `/search` page supports Books, Authors, and ISBN search. The Books and ISBN
 tabs check ReadIt first by searching all readable metadata fields (title,
 author, ISBN-10/ISBN-13, publisher, genre/subject, publication year, and
 language), then search the wider book catalog using Open Library as the primary
-source and Google Books as a fallback. The Authors tab returns external author
-results as well as public ReadIt profiles. Typing is debounced (~300ms), and
-results can be filtered by genre/subject, language, year range, and
-format/availability, and sorted by relevance, newest, or popular.
+source and Google Books as a fallback. The Authors tab shows matching public
+ReadIt accounts first, followed by external author results from the global
+catalog. The old ReadIt book authors section was removed, so local catalog
+authors are no longer listed separately and matching global authors are no
+longer hidden. Typing is debounced (~300ms), and results can be filtered by
+genre/subject, language, year range, and format/availability, and sorted by
+relevance, newest, or popular.
 
 External search is read-only: no works, authors, editions, external book IDs, or
 links are stored in Supabase unless a signed-in, verified reader explicitly
@@ -283,12 +333,13 @@ from public.profiles
 order by username;
 ```
 
-Verified active accounts can block readers, like and review books, upload
-books, submit reports, add catalog books, save reading progress, and manage
-shelves and saved quotes. Any active account can follow another account;
-verification is no longer required to follow. Unverified accounts can still
-sign in, browse, and read. Suspended and banned accounts are signed out by the
-app and blocked from protected actions until an administrator restores them.
+Active accounts can follow and be followed and block readers without manual
+verification; follower and following lists have no per-account cap. Verified
+active accounts can also like and review books, upload books, submit reports,
+add catalog books, save reading progress, and manage shelves and saved quotes.
+Unverified accounts can still sign in, browse, and read. Suspended and banned
+accounts are signed out by the app and blocked from protected actions until an
+administrator restores them.
 
 The For You Page at `/fyp` is the app home and displays only published books
 created by ReadIt users, ranked by likes, ratings, and reader momentum. The old
@@ -306,26 +357,30 @@ The user upload page is `/upload`; moderators use `/admin/uploads` and
 Policy, Content Policy, and About Us). The legacy `/privacy`, `/terms`, and
 `/upload-agreement` routes redirect to the matching external pages. The upload
 workflow requires a rights attestation but does not independently verify
-ownership. Submissions remain quarantined until a malware scanner is configured.
+ownership. Books are published immediately after text validation; reports and
+copyright claims remain available for post-publication moderation.
 
 The migration adds Row Level Security policies and keeps profile email addresses
 out of client-readable columns. Sign-in currently uses email, not username.
 Selecting “Read book” opens a focused reader in a separate tab with a dark navy
-open-book spread, chapter
-headers and page footers, fade and book-open animations, page controls, font
-size and serif/sans toggles, a night/warm page theme switch, fullscreen support,
-and quote saving. The reader's narration uses the best available English browser
-voice, with a slower pace and play, pause, and resume controls. Available voices
-depend on the reader's browser and operating system.
+open-book spread, chapter headers and page footers, fade and book-open
+animations, page controls, font size and serif/sans toggles, a night/warm page
+theme switch, fullscreen support, and quote saving. Reader defaults for page
+theme, text size, and typeface can be set on `/settings` and are saved on the
+device; the in-reader controls still work and update the same local preference.
+The reduce-motion accessibility setting applies across the app. The reader's
+narration uses the best available English browser voice, with a slower pace and
+play, pause, and resume controls. Available voices depend on the reader's
+browser and operating system.
 The `/me` page shows the signed-in reader's activity, progress, shelves, reviews,
 and saved quotes. Apply migration 006 before opening it. The separate
 `/dashboard` page summarizes a creator's published books, ratings, likes, and
 follower counts. Signed-in users can add or change a profile background image at
 the top-right of the Edit Profile header (`/me/edit`, after applying migration
 15); it is rendered as the banner on `/u/[username]`. The global slide-out menu
-is the single navigation surface for For You, search, library, author
-dashboard, uploads, profile, social lists, reports, moderation (for moderators),
-account actions, and support/legal pages.
+is the single navigation surface for For You, search, Settings (with a gear icon
+beside Browse books), library, author dashboard, uploads, profile, social lists,
+reports, moderation (for moderators), account actions, and support/legal pages.
 
 ## Authentication setup
 

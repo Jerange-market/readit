@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+import { showToast } from "../lib/toast";
 
 type FypBook = {
   id: string;
@@ -436,7 +437,7 @@ function EmptyFypState() {
       <p className="mt-6 text-[11px] font-bold uppercase tracking-[0.22em] text-blue-300">Community stories</p>
       <h2 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-3xl">Your For You Page is warming up</h2>
       <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-        Books published by ReadIt creators will appear here as soon as they are approved. This feed only shows real
+        Books published by ReadIt creators will appear here as soon as they are published. This feed only shows real
         books written and shared by people in the ReadIt community.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -470,7 +471,6 @@ export default function FypDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
   const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -628,7 +628,6 @@ export default function FypDashboard() {
 
   const addToLibrary = async (book: FypBookEntry) => {
     setActionError("");
-    setNotice("");
 
     if (!userId) {
       router.push("/login?next=%2Ffyp");
@@ -636,7 +635,7 @@ export default function FypDashboard() {
     }
 
     if (savedWorkIds.has(book.id)) {
-      setNotice(`“${book.title}” is already in your library.`);
+      showToast(`“${book.title}” is already in your library.`);
       return;
     }
 
@@ -692,7 +691,7 @@ export default function FypDashboard() {
             : shelf
         )
       );
-      setNotice(`“${book.title}” was added to your Want to Read shelf.`);
+      showToast(`“${book.title}” was added to your Want to Read shelf.`);
     } catch (saveError) {
       setActionError(saveError instanceof Error ? saveError.message : "Could not update your library.");
     } finally {
@@ -755,41 +754,22 @@ export default function FypDashboard() {
               })}
             </div>
 
-            {(notice || actionError) && (
+            {actionError && (
               <div className="mt-5 flex items-start gap-3">
-                {notice && (
-                  <p
-                    role="status"
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+                <p
+                  role="alert"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                >
+                  <span className="min-w-0 flex-1">{actionError}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss error"
+                    onClick={() => setActionError("")}
+                    className="rounded-md p-1 text-rose-300/70 transition hover:bg-rose-400/10 hover:text-rose-100"
                   >
-                    <Icon name="check" className="h-4 w-4 shrink-0 text-emerald-300" />
-                    <span className="min-w-0 flex-1">{notice}</span>
-                    <button
-                      type="button"
-                      aria-label="Dismiss message"
-                      onClick={() => setNotice("")}
-                      className="rounded-md p-1 text-emerald-300/70 transition hover:bg-emerald-400/10 hover:text-emerald-100"
-                    >
-                      <Icon name="close" className="h-3.5 w-3.5" />
-                    </button>
-                  </p>
-                )}
-                {actionError && (
-                  <p
-                    role="alert"
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
-                  >
-                    <span className="min-w-0 flex-1">{actionError}</span>
-                    <button
-                      type="button"
-                      aria-label="Dismiss error"
-                      onClick={() => setActionError("")}
-                      className="rounded-md p-1 text-rose-300/70 transition hover:bg-rose-400/10 hover:text-rose-100"
-                    >
-                      <Icon name="close" className="h-3.5 w-3.5" />
-                    </button>
-                  </p>
-                )}
+                    <Icon name="close" className="h-3.5 w-3.5" />
+                  </button>
+                </p>
               </div>
             )}
 

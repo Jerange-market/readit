@@ -6,6 +6,7 @@ import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
 import { authRedirectUrl, friendlyAuthError, safeAuthNextPath } from "../authConfig";
 import AuthShell from "../components/AuthShell";
+import { showToast } from "../lib/toast";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,12 +16,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [unverifiedEmail, setUnverifiedEmail] = useState(false);
-  const [notice, setNotice] = useState("");
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
-    setNotice("");
     setUnverifiedEmail(false);
     setLoading(true);
 
@@ -60,7 +59,7 @@ export default function LoginPage() {
         setErrorMsg(friendlyAuthError(error.message));
         return;
       }
-      setNotice("If the account needs verification, a new link has been sent.");
+      showToast("If the account needs verification, a new link has been sent.");
       setUnverifiedEmail(false);
     } catch (resendError) {
       setErrorMsg(resendError instanceof Error ? resendError.message : "Could not resend the verification email.");
@@ -94,11 +93,6 @@ export default function LoginPage() {
               </button>
             )}
           </div>
-        )}
-        {notice && (
-          <p role="status" className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-            {notice}
-          </p>
         )}
 
         <form onSubmit={handleLogin} className="flex flex-col gap-4">

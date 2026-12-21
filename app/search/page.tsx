@@ -8,6 +8,7 @@ import type { BookSearchResponse, ExternalAuthorResult, ExternalBook } from "../
 import { externalAuthorPath, externalBookKey } from "../lib/bookCatalogTypes";
 import { supabase } from "../supabase";
 import VerifiedBadge from "../components/VerifiedBadge";
+import { showToast } from "../lib/toast";
 
 type SearchTab = "books" | "authors" | "isbn";
 type SortMode = "relevance" | "newest" | "popular";
@@ -135,11 +136,6 @@ async function searchLocalBooks(query: string, searchTab: SearchTab): Promise<Ca
   }
   return [...byId.values()];
 }
-
-type AuthorResult = {
-  name: string;
-  books: CatalogBook[];
-};
 
 type AccountResult = {
   user_id: string;
@@ -317,7 +313,6 @@ export default function SearchPage() {
   const [externalLoading, setExternalLoading] = useState(false);
   const [error, setError] = useState("");
   const [externalError, setExternalError] = useState("");
-  const [notice, setNotice] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [savedWorkIds, setSavedWorkIds] = useState<Set<string>>(new Set());
   const [wantShelfId, setWantShelfId] = useState<string | null>(null);
@@ -439,7 +434,6 @@ export default function SearchPage() {
     lastSearchRef.current = `${searchTab}:${normalized.toLowerCase()}`;
     setError("");
     setExternalError("");
-    setNotice("");
     setAppliedQuery(normalized);
     setSelectedSection("all");
     setSelectedAuthor("all");
@@ -628,7 +622,6 @@ export default function SearchPage() {
 
     setImportingKey(key);
     setExternalError("");
-    setNotice("");
 
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -655,7 +648,7 @@ export default function SearchPage() {
       setExternalBooks((current) => current.map((item) => externalBookKey(item) === key
         ? { ...item, in_readit: true, work_id: payload.work_id }
         : item));
-      setNotice(`"${book.title}" was added to ReadIt.${payload.cover_copied ? " The cover was copied to ReadIt storage." : ""}`);
+      showToast(`"${book.title}" was added to ReadIt.${payload.cover_copied ? " The cover was copied to ReadIt storage." : ""}`);
     } catch (importFailure) {
       setExternalError(importFailure instanceof Error
         ? importFailure.message
@@ -669,13 +662,12 @@ export default function SearchPage() {
   const addLocalBookToLibrary = async (book: CatalogBook) => {
     if (!userId) return;
     if (savedWorkIds.has(book.id)) {
-      setNotice(`“${book.title}” is already in your library.`);
+      showToast(`“${book.title}” is already in your library.`, { tone: "info" });
       return;
     }
 
     setSavingWorkId(book.id);
     setError("");
-    setNotice("");
 
     try {
       let targetShelfId = wantShelfId;
@@ -710,27 +702,13 @@ export default function SearchPage() {
       if (addError && addError.code !== "23505") throw new Error(addError.message);
 
       setSavedWorkIds((current) => new Set(current).add(book.id));
-      setNotice(`“${book.title}” was added to your Want to Read shelf.`);
+      showToast(`“${book.title}” was added to your Want to Read shelf.`);
     } catch (saveFailure) {
       setError(saveFailure instanceof Error ? saveFailure.message : "Could not update your library.");
     } finally {
       setSavingWorkId(null);
     }
   };
-
-  const authors = useMemo(() => {
-    const byName = new Map<string, AuthorResult>();
-    for (const book of catalog) {
-      const name = book.author_display?.trim();
-      if (!name) continue;
-      const key = name.toLocaleLowerCase();
-      const author = byName.get(key) ?? { name, books: [] };
-      author.books.push(book);
-      byName.set(key, author);
-    }
-    return [...byName.values()].sort((a, b) =>
-      b.books.length - a.books.length || a.name.localeCompare(b.name));
-  }, [catalog]);
 
   const yearFromNumber = Number.parseInt(yearFrom, 10);
   const yearToNumber = Number.parseInt(yearTo, 10);
@@ -808,11 +786,6 @@ export default function SearchPage() {
     return filtered;
   }, [catalog, externalBooks, formatFilter, hasYearFrom, hasYearTo, languageFilter, selectedSubject, sortMode, yearFromNumber, yearToNumber]);
 
-  const visibleExternalAuthors = useMemo(() => {
-    const localNames = new Set(authors.map((author) => normalizeMatchText(author.name)));
-    return externalAuthors.filter((author) => !localNames.has(normalizeMatchText(author.name)));
-  }, [authors, externalAuthors]);
-
   const externalSourceLabel = externalSource === "googlebooks"
     ? "Google Books"
     : externalSource === "openlibrary"
@@ -852,7 +825,7 @@ export default function SearchPage() {
   };
 
   const totalBookResults = filteredBooks.length + (appliedQuery ? visibleExternalBooks.length : 0);
-  const totalAuthorResults = authors.length + (appliedQuery ? visibleExternalAuthors.length : 0);
+  const totalAuthorResults = accounts.length + (appliedQuery ? externalAuthors.length : 0);
 
   return (
     <main className="min-h-screen bg-transparent px-4 py-6 text-slate-100 sm:px-6 sm:py-8">
@@ -955,11 +928,6 @@ export default function SearchPage() {
         {externalError && (
           <p role="alert" className="mb-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">
             {externalError}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mb-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-            {notice}
           </p>
         )}
         {tab !== "authors" ? (
@@ -1297,142 +1265,6 @@ export default function SearchPage() {
           </div>
         ) : (
           <div className="space-y-8">
-            <section aria-labelledby="authors-heading">
-              <div className="mb-4">
-                <h2 id="authors-heading" className="text-lg font-bold tracking-tight text-slate-100 sm:text-xl">ReadIt book authors</h2>
-                <p className="mt-1 text-sm text-slate-400">
-                  {loading ? "Loading authors..." : `${authors.length} author${authors.length === 1 ? "" : "s"}`}
-                  {appliedQuery && ` matching “${appliedQuery}”`}
-                </p>
-              </div>
-              {loading ? (
-                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
-                  <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
-                  <span>Loading authors...</span>
-                </p>
-              ) : authors.length === 0 ? (
-                <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
-                  <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
-                    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="8" r="3.5" />
-                      <path d="M5 20a7 7 0 0 1 14 0" />
-                    </svg>
-                  </span>
-                  <span>No ReadIt book authors found.</span>
-                </p>
-              ) : (
-                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {authors.map((author) => (
-                    <li key={author.name} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:border-blue-400/30">
-                      <h3 className="text-lg font-bold text-slate-100">{author.name}</h3>
-                      <p className="mt-1 text-sm text-slate-400">{author.books.length} book{author.books.length === 1 ? "" : "s"}</p>
-                      <ul className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
-                        {author.books.slice(0, 4).map((book) => (
-                          <li key={book.id}>
-                            <Link href={`/works/${book.id}`} className="text-sm text-blue-300 transition hover:text-blue-200 hover:underline">{book.title}</Link>
-                          </li>
-                        ))}
-                      </ul>
-                      <button type="button" onClick={() => showBooks(author.name)}
-                        className="mt-4 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
-                        Browse books by author
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {appliedQuery && (
-              <section aria-labelledby="global-authors-heading" className="border-t border-white/10 pt-8">
-                <div className="mb-4">
-                  <h2 id="global-authors-heading" className="text-lg font-bold tracking-tight text-slate-100 sm:text-xl">Global author catalog</h2>
-                  <p className="mt-1 text-sm text-slate-400">
-                    {externalLoading
-                      ? "Searching the global catalog..."
-                      : `${visibleExternalAuthors.length} author${visibleExternalAuthors.length === 1 ? "" : "s"} from ${externalSourceLabel}`}
-                  </p>
-                </div>
-
-                {externalLoading ? (
-                  <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
-                    <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
-                    <span>Searching Open Library and Google Books...</span>
-                  </p>
-                ) : externalError ? (
-                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-rose-400/20 bg-rose-500/[0.06] p-8 text-center text-sm text-rose-200/90">
-                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-200 ring-1 ring-rose-400/20">
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 8v4.5M12 16h.01" />
-                      </svg>
-                    </span>
-                    <span>Global author results could not be loaded right now.</span>
-                  </p>
-                ) : externalAuthors.length === 0 ? (
-                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
-                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="8" r="3.5" />
-                        <path d="M5 20a7 7 0 0 1 14 0" />
-                      </svg>
-                    </span>
-                    <span>No global authors found for “{appliedQuery}”.</span>
-                  </p>
-                ) : visibleExternalAuthors.length === 0 ? (
-                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
-                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M5 12.5 9.5 17 19 7.5" />
-                      </svg>
-                    </span>
-                    <span>Every matching global author is already represented in ReadIt.</span>
-                  </p>
-                ) : (
-                  <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {visibleExternalAuthors.map((author) => (
-                      <li key={`${author.source}:${author.external_id ?? author.name}`} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:border-blue-400/30">
-                        <div className="flex items-center gap-3">
-                          <ExternalAuthorAvatar author={author} />
-                          <div className="min-w-0">
-                            <h3 className="truncate text-lg font-bold text-slate-100">{author.name}</h3>
-                            <p className="truncate text-xs text-slate-500">
-                              {sourceLabels[author.source] ?? author.source}
-                              {author.birth_date ? ` · ${author.birth_date}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                        {author.top_work && (
-                          <p className="mt-3 text-sm text-slate-400">
-                            Known for <span className="font-medium text-slate-100">{author.top_work}</span>
-                          </p>
-                        )}
-                        <p className="mt-1 text-xs text-slate-500">
-                          {author.work_count ? `${author.work_count} work${author.work_count === 1 ? "" : "s"}` : "Author record"}
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          <Link href={externalAuthorPath(author)}
-                            className="rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-2 text-xs font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
-                            View author profile
-                          </Link>
-                          <button type="button" onClick={() => showBooks(author.name)}
-                            className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
-                            Browse books
-                          </button>
-                          {author.external_url && (
-                            <a href={author.external_url} target="_blank" rel="noopener noreferrer"
-                              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
-                              Open source
-                            </a>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
-
             <section aria-labelledby="profiles-heading">
               <div className="mb-4">
                 <h2 id="profiles-heading" className="text-lg font-bold tracking-tight text-slate-100 sm:text-xl">ReadIt accounts</h2>
@@ -1440,12 +1272,7 @@ export default function SearchPage() {
                   Search by username or display name to find readers and authors.
                 </p>
               </div>
-              {loading ? (
-                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
-                  <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
-                  <span>Searching public profiles...</span>
-                </p>
-              ) : !appliedQuery ? (
+              {!appliedQuery ? (
                 <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
                   <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
                     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -1455,6 +1282,11 @@ export default function SearchPage() {
                   </span>
                   <span>Enter a username or display name above to find a public profile.</span>
                 </p>
+              ) : loading ? (
+                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
+                  <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
+                  <span>Searching public profiles...</span>
+                </p>
               ) : accounts.length === 0 ? (
                 <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
                   <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
@@ -1463,7 +1295,7 @@ export default function SearchPage() {
                       <path d="M5 20a7 7 0 0 1 14 0" />
                     </svg>
                   </span>
-                  <span>No public profiles found for “{appliedQuery}”.</span>
+                  <span>No ReadIt accounts found for “{appliedQuery}”.</span>
                 </p>
               ) : (
                 <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1509,6 +1341,87 @@ export default function SearchPage() {
                 </ul>
               )}
             </section>
+
+            {appliedQuery && (
+              <section aria-labelledby="global-authors-heading" className="border-t border-white/10 pt-8">
+                <div className="mb-4">
+                  <h2 id="global-authors-heading" className="text-lg font-bold tracking-tight text-slate-100 sm:text-xl">Global author catalog</h2>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {externalLoading
+                      ? "Searching the global catalog..."
+                      : `${externalAuthors.length} author${externalAuthors.length === 1 ? "" : "s"} from ${externalSourceLabel}`}
+                  </p>
+                </div>
+
+                {externalLoading ? (
+                  <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
+                    <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
+                    <span>Searching Open Library and Google Books...</span>
+                  </p>
+                ) : externalError ? (
+                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-rose-400/20 bg-rose-500/[0.06] p-8 text-center text-sm text-rose-200/90">
+                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-200 ring-1 ring-rose-400/20">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 8v4.5M12 16h.01" />
+                      </svg>
+                    </span>
+                    <span>Global author results could not be loaded right now.</span>
+                  </p>
+                ) : externalAuthors.length === 0 ? (
+                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
+                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="8" r="3.5" />
+                        <path d="M5 20a7 7 0 0 1 14 0" />
+                      </svg>
+                    </span>
+                    <span>No global authors found for “{appliedQuery}”.</span>
+                  </p>
+                ) : (
+                  <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {externalAuthors.map((author) => (
+                      <li key={`${author.source}:${author.external_id ?? author.name}`} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:border-blue-400/30">
+                        <div className="flex items-center gap-3">
+                          <ExternalAuthorAvatar author={author} />
+                          <div className="min-w-0">
+                            <h3 className="truncate text-lg font-bold text-slate-100">{author.name}</h3>
+                            <p className="truncate text-xs text-slate-500">
+                              {sourceLabels[author.source] ?? author.source}
+                              {author.birth_date ? ` · ${author.birth_date}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        {author.top_work && (
+                          <p className="mt-3 text-sm text-slate-400">
+                            Known for <span className="font-medium text-slate-100">{author.top_work}</span>
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-slate-500">
+                          {author.work_count ? `${author.work_count} work${author.work_count === 1 ? "" : "s"}` : "Author record"}
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Link href={externalAuthorPath(author)}
+                            className="rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-2 text-xs font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
+                            View author profile
+                          </Link>
+                          <button type="button" onClick={() => showBooks(author.name)}
+                            className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
+                            Browse books
+                          </button>
+                          {author.external_url && (
+                            <a href={author.external_url} target="_blank" rel="noopener noreferrer"
+                              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
+                              Open source
+                            </a>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
           </div>
         )}
       </div>

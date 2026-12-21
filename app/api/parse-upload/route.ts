@@ -1,19 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import mammoth from "mammoth";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-
-const maximumFileSize = 1024 * 1024;
-const maximumPages = 500;
-
-function splitIntoPages(text: string) {
-  return text.match(/[\s\S]{1,20000}/gu)
-    ?.map((page) => page.trim())
-    .filter(Boolean) ?? [];
-}
-
-function hasSignature(bytes: Uint8Array, signature: number[]) {
-  return signature.every((value, index) => bytes[index] === value);
-}
+import { BookFileParseError, parseBookFile } from "../../lib/parseBookFile";
+import { MAXIMUM_BOOK_FILE_BYTES, MAXIMUM_BOOK_FILE_SIZE_LABEL } from "../../lib/uploadLimits";
 
 async function readBoundedBody(request: Request, maximumBytes: number) {
   const reader = request.body?.getReader();
@@ -117,71 +104,23 @@ export async function POST(request: Request) {
     console.error("Could not download a clean upload for parsing:", fileError.message);
     return Response.json({ error: "Could not retrieve the submitted file." }, { status: 500 });
   }
-  if (file.size === 0 || file.size > maximumFileSize) {
-    return Response.json({ error: "The file must be between 1 byte and 1 MB." }, { status: 413 });
+  if (file.size === 0 || file.size > MAXIMUM_BOOK_FILE_BYTES) {
+    return Response.json({ error: `The file must be between 1 byte and ${MAXIMUM_BOOK_FILE_SIZE_LABEL}.` }, { status: 413 });
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const fileFormat = upload.file_format;
   let pages: string[];
-  let warnings: string[] = [];
+  let warnings: string[];
 
   try {
-    if (fileFormat === "txt") {
-      if (bytes.includes(0)) {
-        return Response.json({ error: "The text file contains binary data and cannot be parsed." }, { status: 422 });
-      }
-      pages = splitIntoPages(new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "").trim());
-    } else if (fileFormat === "pdf") {
-      if (!new TextDecoder().decode(bytes.slice(0, 1024)).includes("%PDF-")) {
-        return Response.json({ error: "The PDF signature is missing or invalid." }, { status: 422 });
-      }
-      const document = await getDocument({
-        data: bytes,
-        isEvalSupported: false,
-        useSystemFonts: true,
-      }).promise;
-      if (document.numPages > maximumPages) {
-        await document.destroy();
-        return Response.json({ error: `The PDF has more than ${maximumPages} pages.` }, { status: 422 });
-      }
-      pages = [];
-      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-        const page = await document.getPage(pageNumber);
-        const content = await page.getTextContent();
-        const text = content.items
-          .filter((item) => "str" in item)
-          .map((item) => "str" in item ? item.str : "")
-          .join(" ")
-          .trim();
-        if (text) pages.push(...splitIntoPages(text));
-      }
-      await document.destroy();
-    } else if (fileFormat === "docx") {
-      if (!hasSignature(bytes, [0x50, 0x4b, 0x03, 0x04])) {
-        return Response.json({ error: "The DOCX file is not a valid Office document." }, { status: 422 });
-      }
-      const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-      pages = splitIntoPages(result.value.trim());
-      warnings = result.messages
-        .filter((message) => message.type === "warning")
-        .map((message) => message.message);
-    } else {
-      return Response.json({ error: "This file format is not supported." }, { status: 415 });
-    }
+    ({ pages, warnings } = await parseBookFile(bytes, upload.file_format));
   } catch (error) {
+    if (error instanceof BookFileParseError) {
+      if (error.cause) console.error("Could not parse a moderator-reviewed upload:", error.cause);
+      return Response.json({ error: error.message }, { status: error.status });
+    }
     console.error("Could not parse a moderator-reviewed upload:", error);
     return Response.json({ error: "The file could not be read. Check the file format and try again." }, { status: 422 });
-  }
-
-  if (pages.length === 0) {
-    return Response.json({ error: "No readable text was found in the file." }, { status: 422 });
-  }
-  if (pages.length > maximumPages) {
-    return Response.json({ error: `The extracted text exceeds ${maximumPages} reader pages.` }, { status: 422 });
-  }
-  if (pages.reduce((total, page) => total + page.length, 0) > maximumFileSize) {
-    return Response.json({ error: "The extracted text exceeds the 1 MB review limit." }, { status: 422 });
   }
 
   return Response.json({ pages, warnings });

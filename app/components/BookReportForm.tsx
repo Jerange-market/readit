@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
+import { showToast } from "../lib/toast";
 
 type ReportType = "content" | "copyright";
 
@@ -28,7 +29,6 @@ export default function BookReportForm({
   const [electronicSignature, setElectronicSignature] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -62,7 +62,6 @@ export default function BookReportForm({
   const submitReport = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
-    setNotice("");
     if (!userId || !verified) {
       setError("This account is not eligible to submit reports yet.");
       return;
@@ -88,7 +87,7 @@ export default function BookReportForm({
       return;
     }
 
-    setNotice("Your report was submitted privately to the ReadIt moderation team. You can track its status in My Reports.");
+    showToast("Your report was submitted privately to the ReadIt moderation team. You can track its status in My Reports.");
     setDetails("");
     setOpen(false);
     setGoodFaithConfirmed(false);
@@ -118,7 +117,6 @@ export default function BookReportForm({
         {userId && <Link href="/reports" className="rounded-xl px-3 py-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">My reports</Link>}
       </div>
 
-      {notice && <p role="status" className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
       {error && !open && <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
 
       {open && (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import { showToast } from "../lib/toast";
 
 type Report = {
   id: string;
@@ -30,7 +31,6 @@ export default function AdminReportsQueue() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -107,7 +107,6 @@ export default function AdminReportsQueue() {
     }
     setBusyId(report.id);
     setError("");
-    setNotice("");
     const note = notes[report.id] ?? "";
     const { error: updateError } = await supabase.rpc("update_content_report_status", {
       p_report_id: report.id,
@@ -126,10 +125,10 @@ export default function AdminReportsQueue() {
       setReports((current) => current.map((item) => item.id === report.id
         ? { ...item, status, resolution_note: note.trim() || null }
         : item));
-      setNotice("The report is marked as being reviewed. The submitter has been notified.");
+      showToast("The report is marked as being reviewed. The submitter has been notified.");
     } else {
       setReports((current) => current.filter((item) => item.id !== report.id));
-      setNotice(removeWork
+      showToast(removeWork
         ? "The copyright claim was resolved and the book is no longer public. The claimant has been notified."
         : "The report was closed and the submitter has been notified.");
     }
@@ -163,7 +162,6 @@ export default function AdminReportsQueue() {
         <Link href="/admin/uploads" className="font-semibold text-blue-300 hover:text-blue-200 hover:underline">Upload moderation</Link>
       </div>
       {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-      {notice && <p role="status" className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p>}
 
       {reports.length === 0 ? (
         <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no open reports.</p>

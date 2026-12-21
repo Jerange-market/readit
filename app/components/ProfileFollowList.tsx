@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+
+const PAGE_SIZE = 50;
 
 type FollowListProfile = {
   user_id: string;
@@ -19,23 +21,98 @@ type FollowListProps = {
   type: "followers" | "following";
 };
 
+type FollowOwner = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  is_verified: boolean;
+};
+
+type FollowPageResult = {
+  people: FollowListProfile[];
+  edgeCount: number;
+  total: number | null;
+  error?: string;
+};
+
+async function fetchFollowPage(
+  ownerUserId: string,
+  type: FollowListProps["type"],
+  offset: number,
+): Promise<FollowPageResult> {
+  const matchColumn = type === "followers" ? "following_id" : "follower_id";
+  const resultColumn = type === "followers" ? "follower_id" : "following_id";
+
+  const { data: edges, error: edgeError, count } = await supabase
+    .from("follows")
+    .select("follower_id, following_id, created_at", { count: "exact" })
+    .eq(matchColumn, ownerUserId)
+    .order("created_at", { ascending: false })
+    .order(resultColumn, { ascending: false })
+    .range(offset, offset + PAGE_SIZE - 1);
+
+  if (edgeError) {
+    return { people: [], edgeCount: 0, total: null, error: edgeError.message };
+  }
+
+  const userIds = (edges ?? []).map((edge) => (
+    type === "followers" ? edge.follower_id : edge.following_id
+  ));
+  const edgeCount = userIds.length;
+  const total = typeof count === "number" ? count : null;
+  if (edgeCount === 0) {
+    return { people: [], edgeCount, total };
+  }
+
+  const { data: profileData, error: peopleError } = await supabase
+    .from("profiles")
+    .select("user_id, username, display_name, avatar_url, is_verified")
+    .in("user_id", userIds);
+
+  if (peopleError) {
+    return { people: [], edgeCount, total, error: peopleError.message };
+  }
+
+  const profilesById = new Map(
+    (profileData ?? []).map((person) => [person.user_id, person as FollowListProfile]),
+  );
+  const people = userIds.flatMap((id) => {
+    const person = profilesById.get(id);
+    return person ? [person] : [];
+  });
+
+  return { people, edgeCount, total };
+}
+
 export default function ProfileFollowList({ username, type }: FollowListProps) {
-  const [owner, setOwner] = useState<{ username: string; display_name: string | null; is_verified: boolean } | null>(null);
+  const [owner, setOwner] = useState<FollowOwner | null>(null);
   const [people, setPeople] = useState<FollowListProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [nextOffset, setNextOffset] = useState(0);
+  const [total, setTotal] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     let active = true;
+    const requestId = ++requestIdRef.current;
 
     const loadFollowList = async () => {
       setLoading(true);
+      setLoadingMore(false);
       setError("");
+      setOwner(null);
+      setPeople([]);
+      setNextOffset(0);
+      setTotal(null);
+      setHasMore(false);
 
       const { data: ownerData, error: ownerError } = await supabase
         .from("profiles").select("user_id, username, display_name, is_verified")
         .eq("username", username).maybeSingle();
-      if (!active) return;
+      if (!active || requestId !== requestIdRef.current) return;
       if (ownerError) {
         setError(ownerError.message);
         setLoading(false);
@@ -47,57 +124,24 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
         return;
       }
 
-      setOwner({
-        username: ownerData.username,
-        display_name: ownerData.display_name,
-        is_verified: Boolean(ownerData.is_verified),
-      });
-      let userIds: string[];
-      if (type === "followers") {
-        const { data: edges, error: edgeError } = await supabase.from("follows")
-          .select("follower_id, created_at").eq("following_id", ownerData.user_id)
-          .order("created_at", { ascending: false });
-        if (!active) return;
-        if (edgeError) {
-          setError(edgeError.message);
-          setLoading(false);
-          return;
-        }
-        userIds = (edges ?? []).map((edge) => edge.follower_id);
-      } else {
-        const { data: edges, error: edgeError } = await supabase.from("follows")
-          .select("following_id, created_at").eq("follower_id", ownerData.user_id)
-          .order("created_at", { ascending: false });
-        if (!active) return;
-        if (edgeError) {
-          setError(edgeError.message);
-          setLoading(false);
-          return;
-        }
-        userIds = (edges ?? []).map((edge) => edge.following_id);
-      }
+      const ownerRow = ownerData as FollowOwner;
+      setOwner(ownerRow);
 
-      if (userIds.length === 0) {
-        setPeople([]);
+      const page = await fetchFollowPage(ownerRow.user_id, type, 0);
+      if (!active || requestId !== requestIdRef.current) return;
+      if (page.error) {
+        setError(page.error);
         setLoading(false);
         return;
       }
 
-      const { data: profileData, error: peopleError } = await supabase
-        .from("profiles").select("user_id, username, display_name, avatar_url, is_verified")
-        .in("user_id", userIds);
-      if (!active) return;
-      if (peopleError) {
-        setError(peopleError.message);
-        setLoading(false);
-        return;
-      }
-
-      const profilesById = new Map((profileData ?? []).map((person) => [person.user_id, person as FollowListProfile]));
-      setPeople(userIds.flatMap((id) => {
-        const person = profilesById.get(id);
-        return person ? [person] : [];
-      }));
+      setPeople(page.people);
+      setNextOffset(page.edgeCount);
+      setTotal(page.total);
+      setHasMore(
+        page.edgeCount > 0
+        && (page.total != null ? page.edgeCount < page.total : page.edgeCount === PAGE_SIZE),
+      );
       setLoading(false);
     };
 
@@ -106,6 +150,34 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
       active = false;
     };
   }, [type, username]);
+
+  const loadMore = async () => {
+    if (!owner || loadingMore || !hasMore) return;
+    const requestId = requestIdRef.current;
+    setLoadingMore(true);
+    setError("");
+
+    const page = await fetchFollowPage(owner.user_id, type, nextOffset);
+    if (requestId !== requestIdRef.current) return;
+    if (page.error) {
+      setError(page.error);
+      setLoadingMore(false);
+      return;
+    }
+
+    setPeople((current) => {
+      const existing = new Set(current.map((person) => person.user_id));
+      return [...current, ...page.people.filter((person) => !existing.has(person.user_id))];
+    });
+    const next = nextOffset + page.edgeCount;
+    setNextOffset(next);
+    if (page.total != null) setTotal(page.total);
+    setHasMore(
+      page.edgeCount > 0
+      && (page.total != null ? next < page.total : page.edgeCount === PAGE_SIZE),
+    );
+    setLoadingMore(false);
+  };
 
   const profileName = owner?.display_name?.trim() || owner?.username || "Reader";
   const title = type === "followers" ? "Followers" : "Following";
@@ -126,50 +198,71 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
 
           {loading ? (
             <p role="status" className="py-10 text-center text-slate-500">Loading {title.toLowerCase()}...</p>
-          ) : error ? (
+          ) : error && people.length === 0 ? (
             <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>
           ) : people.length === 0 ? (
             <p className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.035] p-6 text-center text-sm text-slate-400">
               No public accounts to show here yet.
             </p>
           ) : (
-            <ul className="mt-5 divide-y divide-white/[0.07]">
-              {people.map((person) => {
-                const name = person.display_name?.trim() || person.username;
-                return (
-                  <li key={person.user_id} className="flex items-center justify-between gap-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 font-bold text-white">
-                        <span>{name.charAt(0).toUpperCase() || "?"}</span>
-                        {person.avatar_url && (
-                          <Image
-                            src={person.avatar_url}
-                            alt=""
-                            fill
-                            unoptimized
-                            sizes="44px"
-                            className="object-cover"
-                            onError={(event) => {
-                              event.currentTarget.style.display = "none";
-                            }}
-                          />
-                        )}
+            <>
+              {error && (
+                <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>
+              )}
+              <ul className="mt-5 divide-y divide-white/[0.07]">
+                {people.map((person) => {
+                  const name = person.display_name?.trim() || person.username;
+                  return (
+                    <li key={person.user_id} className="flex items-center justify-between gap-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 font-bold text-white">
+                          <span>{name.charAt(0).toUpperCase() || "?"}</span>
+                          {person.avatar_url && (
+                            <Image
+                              src={person.avatar_url}
+                              alt=""
+                              fill
+                              unoptimized
+                              sizes="44px"
+                              className="object-cover"
+                              onError={(event) => {
+                                event.currentTarget.style.display = "none";
+                              }}
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="flex min-w-0 items-center gap-1.5 font-semibold text-white">
+                            <span className="truncate">{name}</span>
+                            {person.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                          </p>
+                          <p className="truncate text-sm text-slate-500">@{person.username}</p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="flex min-w-0 items-center gap-1.5 font-semibold text-white">
-                          <span className="truncate">{name}</span>
-                          {person.is_verified && <VerifiedBadge className="h-4 w-4" />}
-                        </p>
-                        <p className="truncate text-sm text-slate-500">@{person.username}</p>
-                      </div>
-                    </div>
-                    <Link href={`/u/${encodeURIComponent(person.username)}`} className="shrink-0 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
-                      View profile
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+                      <Link href={`/u/${encodeURIComponent(person.username)}`} className="shrink-0 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
+                        View profile
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+                <p className="text-sm text-slate-500">
+                  Showing {people.length.toLocaleString()}
+                  {hasMore && total != null ? ` of ${total.toLocaleString()}` : ""}
+                </p>
+                {hasMore && (
+                  <button
+                    type="button"
+                    onClick={() => void loadMore()}
+                    disabled={loadingMore}
+                    className="rounded-xl border border-blue-400/25 bg-blue-500/10 px-4 py-2 text-sm font-semibold text-blue-100 transition hover:bg-blue-500/20 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {loadingMore ? "Loading..." : "Load more"}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </section>
       </div>

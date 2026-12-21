@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../supabase";
+import { showToast } from "../lib/toast";
 
 type EditableProfile = {
   user_id: string;
@@ -72,7 +73,6 @@ export default function EditProfileForm() {
   const [backgroundColumnMissing, setBackgroundColumnMissing] = useState(false);
   const [cooldownColumnsMissing, setCooldownColumnsMissing] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const backgroundInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -180,7 +180,6 @@ export default function EditProfileForm() {
 
     setUploading(true);
     setError("");
-    setNotice("");
 
     const { error: uploadError } = await supabase.storage
       .from("profile-pictures")
@@ -214,7 +213,7 @@ export default function EditProfileForm() {
     setAvatarUrl(pictureUrl);
     setProfile({ ...profile, avatar_url: pictureUrl });
     window.dispatchEvent(new Event("readit-profile-updated"));
-    setNotice("Profile picture updated.");
+    showToast("Profile picture updated.");
   };
 
   const uploadBackgroundImage = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -238,7 +237,6 @@ export default function EditProfileForm() {
 
     setUploading(true);
     setError("");
-    setNotice("");
 
     const storagePath = `${profile.user_id}/background`;
     const { error: uploadError } = await supabase.storage
@@ -276,7 +274,7 @@ export default function EditProfileForm() {
     setBackgroundImageUrl(imageUrl);
     setProfile({ ...profile, background_image_url: imageUrl });
     window.dispatchEvent(new Event("readit-profile-updated"));
-    setNotice("Profile background updated.");
+    showToast("Profile background updated.");
   };
 
   const removeBackgroundImage = async () => {
@@ -288,7 +286,6 @@ export default function EditProfileForm() {
 
     setUploading(true);
     setError("");
-    setNotice("");
     const { error: updateError } = await supabase
       .from("profiles")
       .update({ background_image_url: null, updated_at: new Date().toISOString() })
@@ -310,7 +307,7 @@ export default function EditProfileForm() {
     setBackgroundImageUrl("");
     setProfile({ ...profile, background_image_url: null });
     window.dispatchEvent(new Event("readit-profile-updated"));
-    setNotice("Profile background removed.");
+    showToast("Profile background removed.");
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -349,7 +346,6 @@ export default function EditProfileForm() {
 
     setSaving(true);
     setError("");
-    setNotice("");
     const { error: saveError } = await supabase
       .from("profiles")
       .update({
@@ -496,11 +492,6 @@ export default function EditProfileForm() {
           {error && (
             <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
               {error}
-            </p>
-          )}
-          {notice && (
-            <p role="status" className="mt-5 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-              {notice}
             </p>
           )}
 

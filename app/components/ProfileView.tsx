@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+import { showToast } from "../lib/toast";
 
 type Profile = {
   user_id: string;
@@ -47,6 +48,26 @@ function isMissingOptionalProfileColumn(error: { code?: string; message?: string
     || message.includes("background_image_url")
     || message.includes("is_verified")
   );
+}
+
+function socialActionErrorMessage(action: "follow" | "unfollow" | "block" | "unblock", message: string) {
+  const normalized = message.toLowerCase();
+  if (normalized.includes("row-level security") || normalized.includes("permission denied")) {
+    if (action === "follow") {
+      return "Could not follow this account. Make sure both accounts are active and try again.";
+    }
+    if (action === "unfollow") {
+      return "Could not unfollow this account right now. Please try again.";
+    }
+    if (action === "block") {
+      return "Could not block this account. Make sure your account is active and try again.";
+    }
+    return "Could not unblock this account right now. Please try again.";
+  }
+  if (action === "follow" && (normalized.includes("duplicate key") || normalized.includes("unique constraint"))) {
+    return "You are already following this account.";
+  }
+  return message;
 }
 
 function BookShelf({
@@ -170,7 +191,7 @@ function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
 export default function ProfileView({ username, ownProfile = false }: ProfileViewProps) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const [verified, setVerified] = useState(false);
+  const [accountActive, setAccountActive] = useState(false);
   const [works, setWorks] = useState<ProfileWork[]>([]);
   const [progress, setProgress] = useState<ProgressWork[]>([]);
   const [counts, setCounts] = useState({ followers: 0, following: 0, works: 0 });
@@ -180,7 +201,6 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const [activeTab, setActiveTab] = useState<ProfileTab>("shelves");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [showVerifiedBanner, setShowVerifiedBanner] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const followRequestInFlight = useRef(false);
@@ -227,16 +247,16 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       const currentUserId = authData.user?.id ?? null;
       setViewerId(currentUserId);
       if (currentUserId) {
-        const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+        const { data: isActive, error: activeError } = await supabase.rpc("is_active_readit_user");
         if (!active) return;
-        if (verificationError) {
-          console.error("Could not check verification status:", verificationError.message);
-          setVerified(false);
+        if (activeError) {
+          console.error("Could not check account status:", activeError.message);
+          setAccountActive(true);
         } else {
-          setVerified(Boolean(isVerified));
+          setAccountActive(Boolean(isActive));
         }
       } else {
-        setVerified(false);
+        setAccountActive(false);
       }
 
       const baseColumns = "user_id, username, display_name, bio, avatar_url, is_private";
@@ -369,9 +389,12 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   }, [ownProfile, reloadToken, username]);
 
   const toggleFollow = async () => {
-    if (!viewerId || !profile) {
+    if (!viewerId || !profile) return;
+    if (!accountActive) {
+      setError("Your account cannot follow readers right now. Contact ReadIt support if you think this is a mistake.");
       return;
     }
+    if (viewerId === profile.user_id) return;
     if (followRequestInFlight.current) return;
     followRequestInFlight.current = true;
     setFollowUpdating(true);
@@ -381,7 +404,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         ? await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", profile.user_id)
         : await supabase.from("follows").insert({ follower_id: viewerId, following_id: profile.user_id });
       if (result.error) {
-        setError(result.error.message);
+        setError(socialActionErrorMessage(isFollowing ? "unfollow" : "follow", result.error.message));
         return;
       }
       setIsFollowing(!isFollowing);
@@ -395,20 +418,22 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   };
 
   const toggleBlock = async () => {
-    if (!viewerId || !verified || !profile) {
-      setError("This account is not eligible to block readers yet.");
+    if (!viewerId || !profile) return;
+    if (!accountActive) {
+      setError("Your account cannot block readers right now. Contact ReadIt support if you think this is a mistake.");
       return;
     }
+    if (viewerId === profile.user_id) return;
     setError("");
     const result = isBlocked
       ? await supabase.from("blocks").delete().eq("blocker_id", viewerId).eq("blocked_id", profile.user_id)
       : await supabase.from("blocks").insert({ blocker_id: viewerId, blocked_id: profile.user_id });
     if (result.error) {
-      setError(result.error.message);
+      setError(socialActionErrorMessage(isBlocked ? "unblock" : "block", result.error.message));
       return;
     }
     setIsBlocked(!isBlocked);
-    setNotice(isBlocked ? "Reader unblocked." : "Reader blocked. Their profile is hidden from you.");
+    showToast(isBlocked ? "Reader unblocked." : "Reader blocked. Their profile is hidden from you.");
   };
 
   if (loading) {
@@ -546,7 +571,8 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                   {!isBlocked && (
                     <button
                       onClick={toggleFollow}
-                      disabled={followUpdating}
+                      disabled={!accountActive || followUpdating}
+                      title={!accountActive ? "Your account is not active." : undefined}
                       className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
                         isFollowing
                           ? "border border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
@@ -558,7 +584,9 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                   )}
                   <button
                     onClick={toggleBlock}
-                    className="rounded-xl border border-white/10 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                    disabled={!accountActive}
+                    title={!accountActive ? "Your account is not active." : undefined}
+                    className="rounded-xl border border-white/10 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isBlocked ? "Unblock" : "Block"}
                   </button>
@@ -641,11 +669,6 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       {error && (
         <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
           {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-          {notice}
         </p>
       )}
 

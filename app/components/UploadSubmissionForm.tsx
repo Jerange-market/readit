@@ -5,12 +5,14 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
 import { LEGAL_LINKS } from "../lib/legalLinks";
+import { showToast } from "../lib/toast";
+import { MAXIMUM_BOOK_FILE_BYTES, MAXIMUM_BOOK_FILE_SIZE_LABEL } from "../lib/uploadLimits";
 
 type OwnUpload = {
   id: string;
   title: string;
   status: "pending" | "approved" | "rejected";
-  scan_status: "quarantined" | "clean" | "malicious";
+  scan_status: "quarantined" | "clean" | "malicious" | "skipped";
   reviewer_note: string | null;
   resulting_work_id: string | null;
   created_at: string;
@@ -28,7 +30,7 @@ const formatByExtension = {
 
 export default function UploadSubmissionForm() {
   const [userId, setUserId] = useState<string | null>(null);
-  const [verified, setVerified] = useState(false);
+  const [canUpload, setCanUpload] = useState(false);
   const [uploads, setUploads] = useState<OwnUpload[]>([]);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -42,8 +44,17 @@ export default function UploadSubmissionForm() {
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+
+  const showUploadError = (message: string) => {
+    const normalized = message.trim();
+    if (!normalized) return;
+    if (/row-level security policy/i.test(normalized)) {
+      showToast("Upload blocked by database permissions. Apply the latest Supabase migration.", { tone: "error" });
+      return;
+    }
+    showToast(normalized, { tone: "error" });
+  };
 
   const loadUploads = async (id: string) => {
     const { data, error: uploadsError } = await supabase
@@ -52,7 +63,7 @@ export default function UploadSubmissionForm() {
       .eq("user_id", id)
       .order("created_at", { ascending: false });
     if (uploadsError) {
-      setError(uploadsError.message);
+      showUploadError(uploadsError.message);
       return;
     }
     setUploads((data ?? []) as OwnUpload[]);
@@ -64,7 +75,7 @@ export default function UploadSubmissionForm() {
       const { data, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showUploadError(authError.message);
         setLoading(false);
         return;
       }
@@ -73,13 +84,13 @@ export default function UploadSubmissionForm() {
         return;
       }
       setUserId(data.user.id);
-      const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+      const { data: isActive, error: eligibilityError } = await supabase.rpc("is_active_readit_user");
       if (!active) return;
-      if (verificationError) {
-        console.error("Could not check verification status:", verificationError.message);
-        setVerified(false);
+      if (eligibilityError) {
+        console.error("Could not check upload eligibility:", eligibilityError.message);
+        setCanUpload(false);
       } else {
-        setVerified(Boolean(isVerified));
+        setCanUpload(Boolean(isActive));
       }
       await loadUploads(data.user.id);
       if (active) setLoading(false);
@@ -90,31 +101,88 @@ export default function UploadSubmissionForm() {
     };
   }, []);
 
+  const publishUpload = async (upload: OwnUpload) => {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      throw new Error(sessionError?.message ?? "Your session expired. Sign in again.");
+    }
+
+    let response: Response;
+    try {
+      response = await fetch("/api/publish-upload", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ upload_id: upload.id }),
+      });
+    } catch (requestError) {
+      throw new Error(requestError instanceof Error
+        ? requestError.message
+        : "Could not contact the publishing service.");
+    }
+
+    let result: { work_id?: unknown; error?: unknown } = {};
+    try {
+      result = await response.json() as typeof result;
+    } catch {
+      // Keep the fallback error below when the service returns non-JSON.
+    }
+    if (!response.ok || typeof result.work_id !== "string") {
+      throw new Error(typeof result.error === "string" ? result.error : "Could not publish this book.");
+    }
+    return result.work_id;
+  };
+
+  const markPublished = (uploadId: string, workId: string) => {
+    setUploads((current) => current.map((item) => item.id === uploadId
+      ? {
+        ...item,
+        status: "approved",
+        scan_status: "skipped",
+        reviewer_note: null,
+        resulting_work_id: workId,
+      }
+      : item));
+  };
+
+  const publishExistingUpload = async (upload: OwnUpload) => {
+    setPublishingId(upload.id);
+    try {
+      const workId = await publishUpload(upload);
+      markPublished(upload.id, workId);
+      showToast(`“${upload.title}” is live. Anyone can read it now.`);
+    } catch (publishError) {
+      showUploadError(publishError instanceof Error ? publishError.message : "Could not publish this book.");
+    } finally {
+      setPublishingId(null);
+    }
+  };
+
   const submitUpload = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setNotice("");
 
-    if (!userId || !verified) {
-      setError("This account is not eligible to submit books yet.");
+    if (!userId || !canUpload) {
+      showUploadError("Sign in with an active account to publish books.");
       return;
     }
     if (!title.trim() || !rightsHolder.trim()) {
-      setError("Enter a book title and rights holder.");
+      showUploadError("Enter a book title and rights holder.");
       return;
     }
     const extension = file?.name.toLowerCase().split(".").pop() as keyof typeof formatByExtension | undefined;
     const fileFormat = extension ? formatByExtension[extension] : undefined;
     if (!file || !fileFormat) {
-      setError("Choose a .txt, .pdf, or .docx book file.");
+      showUploadError("Choose a .txt, .pdf, or .docx book file.");
       return;
     }
-    if (file.size === 0 || file.size > 1024 * 1024) {
-      setError("The book file must be between 1 byte and 1 MB.");
+    if (file.size === 0 || file.size > MAXIMUM_BOOK_FILE_BYTES) {
+      showUploadError(`The book file must be between 1 byte and ${MAXIMUM_BOOK_FILE_SIZE_LABEL}.`);
       return;
     }
     if (file.type && file.type !== fileFormat.mimeType && file.type !== "application/octet-stream") {
-      setError("The file extension and file type do not match.");
+      showUploadError("The file extension and file type do not match.");
       return;
     }
     const header = new Uint8Array(await file.slice(0, extension === "txt" ? file.size : 1024).arrayBuffer());
@@ -123,16 +191,16 @@ export default function UploadSubmissionForm() {
         const text = new TextDecoder("utf-8", { fatal: true }).decode(header);
         if (text.includes("\0")) throw new Error("Binary text file");
       } catch {
-        setError("The .txt file must contain valid UTF-8 text.");
+        showUploadError("The .txt file must contain valid UTF-8 text.");
         return;
       }
     } else if (extension === "pdf" && !new TextDecoder().decode(header).includes("%PDF-")) {
-      setError("The PDF signature is missing or invalid.");
+      showUploadError("The PDF signature is missing or invalid.");
       return;
     } else if (extension === "docx" && !(
       header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04
     )) {
-      setError("The DOCX file is not a valid Office document.");
+      showUploadError("The DOCX file is not a valid Office document.");
       return;
     }
     if (coverFile && (
@@ -140,11 +208,11 @@ export default function UploadSubmissionForm() {
       || coverFile.size === 0
       || coverFile.size > 3 * 1024 * 1024
     )) {
-      setError("The cover must be a JPG, PNG, or WebP image up to 3 MB.");
+      showUploadError("The cover must be a JPG, PNG, or WebP image up to 3 MB.");
       return;
     }
     if (!rightsConfirmed || !agreementAccepted) {
-      setError("Confirm that you own the rights and accept the Content Policy.");
+      showUploadError("Confirm that you own the rights and accept the Content Policy.");
       return;
     }
 
@@ -156,7 +224,7 @@ export default function UploadSubmissionForm() {
 
     if (storageError) {
       setSubmitting(false);
-      setError(storageError.message);
+      showUploadError(storageError.message);
       return;
     }
 
@@ -173,10 +241,9 @@ export default function UploadSubmissionForm() {
         .upload(coverPath, coverFile, { contentType: coverFile.type, upsert: false });
       if (coverStorageError) {
         const { error: cleanupError } = await supabase.storage.from("book-uploads").remove([uploadPath]);
+        if (cleanupError) console.error("Uploaded book cleanup failed:", cleanupError.message);
         setSubmitting(false);
-        setError(cleanupError
-          ? `${coverStorageError.message}; uploaded book cleanup failed: ${cleanupError.message}`
-          : coverStorageError.message);
+        showUploadError(coverStorageError.message);
         return;
       }
     }
@@ -208,13 +275,13 @@ export default function UploadSubmissionForm() {
         if (coverCleanupError) cleanupErrors.push(coverCleanupError.message);
       }
       setSubmitting(false);
-      setError(cleanupErrors.length
-        ? `${insertError.message}; uploaded file cleanup failed: ${cleanupErrors.join("; ")}`
-        : insertError.message);
+      if (cleanupErrors.length) console.error("Uploaded file cleanup failed:", cleanupErrors.join("; "));
+      showUploadError(insertError.message);
       return;
     }
 
-    setUploads((current) => [upload as OwnUpload, ...current]);
+    const insertedUpload = upload as OwnUpload;
+    setUploads((current) => [insertedUpload, ...current]);
     setTitle("");
     setAuthor("");
     setDescription("");
@@ -225,8 +292,17 @@ export default function UploadSubmissionForm() {
     setAgreementAccepted(false);
     setFileInputKey((current) => current + 1);
     setCoverInputKey((current) => current + 1);
-    setSubmitting(false);
-    setNotice("Your book was submitted and quarantined. It cannot be reviewed or published until an automated malware scanner is configured and clears the file.");
+
+    try {
+      const workId = await publishUpload(insertedUpload);
+      markPublished(insertedUpload.id, workId);
+      showToast(`“${insertedUpload.title}” is live. Anyone can read it now.`);
+    } catch (publishError) {
+      console.error("Uploaded book could not be published:", publishError);
+      showUploadError("The file uploaded, but publishing failed. Use “Publish now” below to retry.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) {
@@ -249,8 +325,8 @@ export default function UploadSubmissionForm() {
               <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
             </svg>
           </span>
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Submit an original book</h1>
-          <p className="mt-3 text-slate-400">Log in to submit your work for review.</p>
+          <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Upload a book</h1>
+          <p className="mt-3 text-slate-400">Log in to publish your work.</p>
           <Link
             href="/login"
             className="mt-5 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
@@ -282,8 +358,8 @@ export default function UploadSubmissionForm() {
             </svg>
             Creator pipeline
           </p>
-          <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">Submit an original book</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-300">Submissions go into a review queue and are not public until approved.</p>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">Upload a book</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-300">Books are published as soon as the file is validated. There is no review queue.</p>
           <p className="mt-1.5 text-sm text-slate-400">
             Review our{" "}
             <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
@@ -297,7 +373,7 @@ export default function UploadSubmissionForm() {
             <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
               Content Policy
             </Link>{" "}
-            before submitting.
+            before publishing.
           </p>
         </div>
       </header>
@@ -306,17 +382,6 @@ export default function UploadSubmissionForm() {
         onSubmit={submitUpload}
         className="grid gap-6 rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-5 text-slate-100 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur sm:p-7"
       >
-        {error && (
-          <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm leading-6 text-emerald-200">
-            {notice}
-          </p>
-        )}
-
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-slate-300">
             <span className="h-4 w-1 rounded-full bg-orange-400" />
@@ -393,7 +458,7 @@ export default function UploadSubmissionForm() {
               className={fileInputClass}
             />
             <span className="text-xs font-normal leading-5 text-slate-500">
-              TXT, PDF, or DOCX; maximum 1 MB. All submissions stay private in quarantine until a malware scanner clears them.
+              TXT, PDF, or DOCX; maximum {MAXIMUM_BOOK_FILE_SIZE_LABEL}. Your book is published after the text is validated.
             </span>
           </label>
         </fieldset>
@@ -422,7 +487,7 @@ export default function UploadSubmissionForm() {
               <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
                 ReadIt Content Policy
               </Link>{" "}
-              and understand the book stays private until approved.
+              and understand the book will be published publicly.
             </span>
           </label>
         </div>
@@ -430,13 +495,13 @@ export default function UploadSubmissionForm() {
         <div className="flex items-center justify-end">
           <button
             type="submit"
-            disabled={submitting || !verified}
+            disabled={submitting || !canUpload}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
             </svg>
-            {submitting ? "Submitting..." : "Submit for review"}
+            {submitting ? "Publishing..." : "Publish book"}
           </button>
         </div>
       </form>
@@ -453,7 +518,7 @@ export default function UploadSubmissionForm() {
             </span>
           )}
         </div>
-        {uploads.length === 0 && !error ? (
+        {uploads.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-6 text-center text-sm text-slate-400">
             You haven’t submitted any books yet.
           </div>
@@ -472,15 +537,23 @@ export default function UploadSubmissionForm() {
                           : "border-amber-400/20 bg-amber-400/10 text-amber-200"
                     }`}
                   >
-                    {upload.status === "pending" && upload.scan_status === "quarantined"
-                      ? "quarantined"
-                      : upload.status}
+                    {upload.status === "approved" ? "published" : upload.status}
                   </span>
                 </div>
-                {upload.scan_status === "quarantined" && upload.status === "pending" && (
-                  <p className="mt-2 text-sm leading-6 text-amber-200/85">
-                    Waiting for an automated malware scanner. Moderators cannot preview or publish this file until it is cleared.
-                  </p>
+                {upload.status === "pending" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <p className="text-sm leading-6 text-amber-200/85">
+                      This book has not been published yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void publishExistingUpload(upload)}
+                      disabled={publishingId === upload.id}
+                      className="rounded-lg border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {publishingId === upload.id ? "Publishing..." : "Publish now"}
+                    </button>
+                  </div>
                 )}
                 {upload.reviewer_note && (
                   <p className="mt-2 text-sm leading-6 text-slate-300">Moderator note: {upload.reviewer_note}</p>
@@ -490,7 +563,7 @@ export default function UploadSubmissionForm() {
                     href={`/works/${upload.resulting_work_id}`}
                     className="mt-2 inline-block text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
                   >
-                    Read approved book
+                    Read published book
                   </Link>
                 )}
                 {upload.status === "rejected" && (

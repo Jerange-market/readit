@@ -7,7 +7,16 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Suspense } from "react";
 import BookReportForm from "../../components/BookReportForm";
 import VerifiedBadge from "../../components/VerifiedBadge";
+import {
+  DEFAULT_READER_PREFERENCES,
+  READER_PREFERENCES_STORAGE_KEY,
+  loadReaderPreferences,
+  saveReaderPreferences,
+  type ReaderPreferences,
+  type ReaderTheme,
+} from "../../lib/appPreferences";
 import { supabase } from "../../supabase";
+import { showToast } from "../../lib/toast";
 
 type Work = {
   id: string;
@@ -115,7 +124,6 @@ type ReviewerProfile = {
 
 type SpeechPlayback = "idle" | "playing" | "paused";
 type PageTurnDirection = "next" | "previous";
-type ReaderTheme = "night" | "warm";
 
 const bookLinkTypes: { value: BookLink["type"]; label: string }[] = [
   { value: "read", label: "Read online" },
@@ -152,9 +160,10 @@ function WorkReaderContent() {
   const [bookLinks, setBookLinks] = useState<BookLink[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageTurnDirection, setPageTurnDirection] = useState<PageTurnDirection | null>(null);
-  const [fontSize, setFontSize] = useState(1);
-  const [readerTheme, setReaderTheme] = useState<ReaderTheme>("night");
-  const [serifText, setSerifText] = useState(true);
+  const [fontSize, setFontSize] = useState(DEFAULT_READER_PREFERENCES.fontSize);
+  const [readerTheme, setReaderTheme] = useState<ReaderTheme>(DEFAULT_READER_PREFERENCES.theme);
+  const [serifText, setSerifText] = useState(DEFAULT_READER_PREFERENCES.serif);
+  const [readerPreferencesReady, setReaderPreferencesReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [isModerator, setIsModerator] = useState(false);
@@ -168,9 +177,7 @@ function WorkReaderContent() {
   const [savingReview, setSavingReview] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [catalogError, setCatalogError] = useState("");
-  const [catalogNotice, setCatalogNotice] = useState("");
   const [linkType, setLinkType] = useState<BookLink["type"]>("read");
   const [linkProvider, setLinkProvider] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
@@ -268,8 +275,7 @@ function WorkReaderContent() {
       if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       setError("");
       setCatalogError("");
-      setCatalogNotice("");
-      setEditions([]);
+        setEditions([]);
       setWorkAuthors([]);
       setBookLinks([]);
       setCreatorProfile(null);
@@ -606,7 +612,6 @@ function WorkReaderContent() {
 
     setSavingLink(true);
     setCatalogError("");
-    setCatalogNotice("");
     const values = {
       work_id: work.id,
       type: linkType,
@@ -636,7 +641,7 @@ function WorkReaderContent() {
       ...current.filter((link) => link.id !== savedLink.id),
       savedLink,
     ]);
-    setCatalogNotice(editingLinkId ? "Curated link updated." : "Curated link added.");
+    showToast(editingLinkId ? "Curated link updated." : "Curated link added.");
     resetBookLinkForm();
   };
 
@@ -647,7 +652,6 @@ function WorkReaderContent() {
     setLinkUrl(link.url);
     setLinkLabel(link.label ?? "");
     setCatalogError("");
-    setCatalogNotice("");
   };
 
   const removeBookLink = async (link: BookLink) => {
@@ -659,7 +663,6 @@ function WorkReaderContent() {
 
     setRemovingLinkId(link.id);
     setCatalogError("");
-    setCatalogNotice("");
     const { error: removeError } = await supabase.from("book_links")
       .delete()
       .eq("id", link.id)
@@ -672,7 +675,7 @@ function WorkReaderContent() {
 
     setBookLinks((current) => current.filter((item) => item.id !== link.id));
     if (editingLinkId === link.id) resetBookLinkForm();
-    setCatalogNotice("Curated link removed.");
+    showToast("Curated link removed.");
   };
 
   const saveReview = async () => {
@@ -690,7 +693,6 @@ function WorkReaderContent() {
     }
     setSavingReview(true);
     setError("");
-    setNotice("");
     const { error: saveError } = await supabase.from("reviews").upsert({
       work_id: workId,
       user_id: userId,
@@ -704,7 +706,7 @@ function WorkReaderContent() {
       setError(saveError.message);
       return;
     }
-    setNotice("Your rating and review were saved.");
+    showToast("Your rating and review were saved.");
     await loadReviews();
     await refreshWorkAggregates();
   };
@@ -733,7 +735,7 @@ function WorkReaderContent() {
       setError(quoteError.message);
       return;
     }
-    setNotice("Quote saved to My Library.");
+    showToast("Quote saved to My Library.");
   };
 
   const deleteReview = async () => {
@@ -746,7 +748,7 @@ function WorkReaderContent() {
       return;
     }
     setReviewBody("");
-    setNotice("Your review was removed.");
+    showToast("Your review was removed.");
     await loadReviews();
     await refreshWorkAggregates();
   };
@@ -832,6 +834,27 @@ function WorkReaderContent() {
       speechUtterance.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const applyPreferences = (preferences: ReaderPreferences) => {
+      setReaderTheme(preferences.theme);
+      setFontSize(preferences.fontSize);
+      setSerifText(preferences.serif);
+      setReaderPreferencesReady(true);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === READER_PREFERENCES_STORAGE_KEY) applyPreferences(loadReaderPreferences());
+    };
+
+    applyPreferences(loadReaderPreferences());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
+    if (!readerPreferencesReady) return;
+    saveReaderPreferences({ theme: readerTheme, fontSize, serif: serifText });
+  }, [fontSize, readerPreferencesReady, readerTheme, serifText]);
 
   useEffect(() => {
     const handleFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -1103,18 +1126,11 @@ function WorkReaderContent() {
           </div>
         </header>
 
-        {(error || notice) && (
+        {error && (
           <div className="relative mx-auto mt-4 flex max-w-5xl flex-col gap-2 px-3 sm:px-6">
-            {error && (
-              <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 backdrop-blur">
-                {notice}
-              </p>
-            )}
+            <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur">
+              {error}
+            </p>
           </div>
         )}
 
@@ -1319,7 +1335,6 @@ function WorkReaderContent() {
       <Link href="/search" className="text-sm font-medium text-blue-300 transition hover:text-blue-200 hover:underline">← Back to books</Link>
 
       {error && <p role="alert" className="mb-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</p>}
-      {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{notice}</p>}
 
       <section className="mt-5 grid gap-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
         <div>
@@ -1610,11 +1625,6 @@ function WorkReaderContent() {
         {catalogError && (
           <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
             {catalogError}
-          </p>
-        )}
-        {catalogNotice && (
-          <p role="status" className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-            {catalogNotice}
           </p>
         )}
 
