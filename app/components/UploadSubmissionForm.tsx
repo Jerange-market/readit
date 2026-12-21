@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
+import { LEGAL_LINKS } from "../lib/legalLinks";
 
 type OwnUpload = {
   id: string;
@@ -72,7 +73,14 @@ export default function UploadSubmissionForm() {
         return;
       }
       setUserId(data.user.id);
-      setVerified(Boolean(data.user.email_confirmed_at));
+      const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+      if (!active) return;
+      if (verificationError) {
+        console.error("Could not check verification status:", verificationError.message);
+        setVerified(false);
+      } else {
+        setVerified(Boolean(isVerified));
+      }
       await loadUploads(data.user.id);
       if (active) setLoading(false);
     };
@@ -88,7 +96,7 @@ export default function UploadSubmissionForm() {
     setNotice("");
 
     if (!userId || !verified) {
-      setError("Sign in and verify your email before submitting a book.");
+      setError("This account is not eligible to submit books yet.");
       return;
     }
     if (!title.trim() || !rightsHolder.trim()) {
@@ -136,7 +144,7 @@ export default function UploadSubmissionForm() {
       return;
     }
     if (!rightsConfirmed || !agreementAccepted) {
-      setError("Confirm that you own the rights and accept the upload agreement.");
+      setError("Confirm that you own the rights and accept the Content Policy.");
       return;
     }
 
@@ -278,23 +286,21 @@ export default function UploadSubmissionForm() {
           <p className="mt-2 text-sm leading-6 text-slate-300">Submissions go into a review queue and are not public until approved.</p>
           <p className="mt-1.5 text-sm text-slate-400">
             Review our{" "}
-            <Link href="/privacy" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-              Privacy Notice
-            </Link>{" "}
-            and{" "}
-            <Link href="/terms" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-              Terms of Use
+            <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+              Terms &amp; Conditions
+            </Link>
+            ,{" "}
+            <Link href={LEGAL_LINKS.privacy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+              Privacy Policy
+            </Link>
+            , and{" "}
+            <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+              Content Policy
             </Link>{" "}
             before submitting.
           </p>
         </div>
       </header>
-
-      {!verified && (
-        <p className="mb-5 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
-          Verify your email before submitting a book.
-        </p>
-      )}
 
       <form
         onSubmit={submitUpload}
@@ -413,10 +419,10 @@ export default function UploadSubmissionForm() {
             />
             <span>
               I accept the{" "}
-              <Link href="/upload-agreement" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-                ReadIt Upload Agreement
+              <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                ReadIt Content Policy
               </Link>{" "}
-              (version {agreementVersion}) and understand the book stays private until approved.
+              and understand the book stays private until approved.
             </span>
           </label>
         </div>

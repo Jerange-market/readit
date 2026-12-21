@@ -15,13 +15,46 @@ type EditableProfile = {
   avatar_url: string | null;
   background_image_url: string | null;
   is_private: boolean;
+  username_changed_at: string | null;
+  display_name_changed_at: string | null;
 };
 
 const BACKGROUND_MIGRATION_HINT = "Background images need a database update. Apply supabase/migrations/202612190002_profile_banner_notifications.sql, then reload this page.";
+const PROFILE_CHANGE_MIGRATION_HINT = "Username and name change limits need a database update. Apply supabase/migrations/202612210002_profile_change_cooldowns.sql, then reload this page.";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const USERNAME_COOLDOWN_MS = 30 * DAY_MS;
+const DISPLAY_NAME_COOLDOWN_MS = 7 * DAY_MS;
+
+function isMissingColumn(error: { code?: string; message?: string } | null, column: string) {
+  if (!error) return false;
+  return error.message?.toLowerCase().includes(column.toLowerCase()) === true;
+}
 
 function isMissingBackgroundColumn(error: { code?: string; message?: string } | null) {
-  if (!error) return false;
-  return error.code === "42703" || error.message?.toLowerCase().includes("background_image_url") === true;
+  return isMissingColumn(error, "background_image_url");
+}
+
+function isMissingCooldownColumn(error: { code?: string; message?: string } | null) {
+  return isMissingColumn(error, "username_changed_at")
+    || isMissingColumn(error, "display_name_changed_at");
+}
+
+function getCooldownRemaining(timestamp: string | null | undefined, cooldownMs: number) {
+  if (!timestamp) return null;
+  const nextChangeAt = new Date(timestamp).getTime() + cooldownMs;
+  const remainingMs = nextChangeAt - Date.now();
+  if (!Number.isFinite(nextChangeAt) || remainingMs <= 0) return null;
+  return { nextChangeAt, remainingMs };
+}
+
+function formatCooldownMessage(label: "username" | "name", remainingMs: number) {
+  if (remainingMs < DAY_MS) {
+    const hours = Math.max(1, Math.ceil(remainingMs / HOUR_MS));
+    return `You can change your ${label} again in ${hours} hour${hours === 1 ? "" : "s"}.`;
+  }
+  const days = Math.max(1, Math.ceil(remainingMs / DAY_MS));
+  return `You can change your ${label} again in ${days} day${days === 1 ? "" : "s"}.`;
 }
 
 export default function EditProfileForm() {
@@ -37,6 +70,7 @@ export default function EditProfileForm() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [backgroundColumnMissing, setBackgroundColumnMissing] = useState(false);
+  const [cooldownColumnsMissing, setCooldownColumnsMissing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const backgroundInputRef = useRef<HTMLInputElement>(null);
@@ -61,14 +95,32 @@ export default function EditProfileForm() {
       }
 
       const baseColumns = "user_id, username, display_name, bio, avatar_url, is_private";
+      const cooldownColumns = "username_changed_at, display_name_changed_at";
       let profileResult = await supabase
         .from("profiles")
-        .select(`${baseColumns}, background_image_url`)
+        .select(`${baseColumns}, background_image_url, ${cooldownColumns}`)
         .eq("user_id", user.id)
         .maybeSingle();
       let missingBackgroundColumn = false;
+      let missingCooldownColumns = false;
 
       if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
+        missingBackgroundColumn = true;
+        profileResult = await supabase
+          .from("profiles")
+          .select(`${baseColumns}, ${cooldownColumns}`)
+          .eq("user_id", user.id)
+          .maybeSingle();
+      }
+      if (profileResult.error && isMissingCooldownColumn(profileResult.error)) {
+        missingCooldownColumns = true;
+        profileResult = await supabase
+          .from("profiles")
+          .select(missingBackgroundColumn ? baseColumns : `${baseColumns}, background_image_url`)
+          .eq("user_id", user.id)
+          .maybeSingle();
+      }
+      if (profileResult.error && !missingBackgroundColumn && isMissingBackgroundColumn(profileResult.error)) {
         missingBackgroundColumn = true;
         profileResult = await supabase
           .from("profiles")
@@ -90,7 +142,11 @@ export default function EditProfileForm() {
       }
 
       const loadedProfile = profileResult.data as EditableProfile;
-      setProfile(loadedProfile);
+      setProfile({
+        ...loadedProfile,
+        username_changed_at: loadedProfile.username_changed_at ?? null,
+        display_name_changed_at: loadedProfile.display_name_changed_at ?? null,
+      });
       setUsername(loadedProfile.username);
       setDisplayName(loadedProfile.display_name ?? "");
       setBio(loadedProfile.bio ?? "");
@@ -98,6 +154,7 @@ export default function EditProfileForm() {
       setBackgroundImageUrl(loadedProfile.background_image_url ?? "");
       setIsPrivate(loadedProfile.is_private);
       setBackgroundColumnMissing(missingBackgroundColumn);
+      setCooldownColumnsMissing(missingCooldownColumns);
       setLoading(false);
     };
 
@@ -270,6 +327,26 @@ export default function EditProfileForm() {
       return;
     }
 
+    const normalizedDisplayName = displayName.trim() || null;
+    const usernameChanged = normalizedUsername !== profile.username.trim().toLowerCase();
+    const displayNameChanged = normalizedDisplayName !== (profile.display_name?.trim() || null);
+    if (!cooldownColumnsMissing) {
+      if (usernameChanged) {
+        const remaining = getCooldownRemaining(profile.username_changed_at, USERNAME_COOLDOWN_MS);
+        if (remaining) {
+          setError(formatCooldownMessage("username", remaining.remainingMs));
+          return;
+        }
+      }
+      if (displayNameChanged) {
+        const remaining = getCooldownRemaining(profile.display_name_changed_at, DISPLAY_NAME_COOLDOWN_MS);
+        if (remaining) {
+          setError(formatCooldownMessage("name", remaining.remainingMs));
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     setError("");
     setNotice("");
@@ -277,7 +354,7 @@ export default function EditProfileForm() {
       .from("profiles")
       .update({
         username: normalizedUsername,
-        display_name: displayName.trim() || null,
+        display_name: normalizedDisplayName,
         bio: bio.trim() || null,
         is_private: isPrivate,
         updated_at: new Date().toISOString(),
@@ -322,7 +399,17 @@ export default function EditProfileForm() {
   }
 
   const profileName = displayName.trim() || username || "Reader";
-  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
+  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60";
+  const usernameCooldown = getCooldownRemaining(profile.username_changed_at, USERNAME_COOLDOWN_MS);
+  const displayNameCooldown = getCooldownRemaining(profile.display_name_changed_at, DISPLAY_NAME_COOLDOWN_MS);
+  const usernameCooldownMessage = usernameCooldown
+    ? formatCooldownMessage("username", usernameCooldown.remainingMs)
+    : "";
+  const displayNameCooldownMessage = displayNameCooldown
+    ? formatCooldownMessage("name", displayNameCooldown.remainingMs)
+    : "";
+  const usernameLocked = cooldownColumnsMissing || Boolean(usernameCooldown);
+  const displayNameLocked = cooldownColumnsMissing || Boolean(displayNameCooldown);
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-8 text-slate-100 sm:px-8">
@@ -401,6 +488,11 @@ export default function EditProfileForm() {
               {BACKGROUND_MIGRATION_HINT}
             </p>
           )}
+          {cooldownColumnsMissing && (
+            <p className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
+              {PROFILE_CHANGE_MIGRATION_HINT}
+            </p>
+          )}
           {error && (
             <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
               {error}
@@ -460,9 +552,15 @@ export default function EditProfileForm() {
                 maxLength={30}
                 autoComplete="username"
                 required
+                disabled={usernameLocked}
                 className={inputClass}
               />
-              <span className="text-xs font-normal text-slate-500">3–30 letters, numbers, or underscores. Your profile URL will change.</span>
+              <span className="text-xs font-normal text-slate-500">
+                3–30 letters, numbers, or underscores. Your profile URL will change. Username can only be changed after 30 days.
+              </span>
+              {usernameCooldownMessage && (
+                <span className="text-xs font-medium text-amber-300">{usernameCooldownMessage}</span>
+              )}
             </label>
 
             <label className="grid gap-2 text-sm font-semibold text-slate-200">
@@ -472,8 +570,15 @@ export default function EditProfileForm() {
                 onChange={(event) => setDisplayName(event.target.value)}
                 maxLength={80}
                 autoComplete="name"
+                disabled={displayNameLocked}
                 className={inputClass}
               />
+              <span className="text-xs font-normal text-slate-500">
+                Name can only be changed after 7 days.
+              </span>
+              {displayNameCooldownMessage && (
+                <span className="text-xs font-medium text-amber-300">{displayNameCooldownMessage}</span>
+              )}
             </label>
 
             <label className="grid gap-2 text-sm font-semibold text-slate-200">

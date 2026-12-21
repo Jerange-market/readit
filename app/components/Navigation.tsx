@@ -6,13 +6,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../authConfig";
+import { LEGAL_LINKS } from "../lib/legalLinks";
 import NotificationBell from "./NotificationBell";
+import VerifiedBadge from "./VerifiedBadge";
 import { supabase } from "../supabase";
 
 type HeaderProfile = {
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  is_verified: boolean;
   role: string | null;
 };
 
@@ -26,8 +29,13 @@ export default function Navigation() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuError, setMenuError] = useState("");
   const [accountNotice, setAccountNotice] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [moderationCounts, setModerationCounts] = useState({ pendingUploads: 0, openReports: 0 });
   const currentUserId = useRef<string | null>(null);
   const currentPathname = useRef(pathname);
+  const profileUsername = profile?.username || user?.user_metadata?.username;
+  const accountReady = Boolean(user && profile && profileUsername);
+  const isModerator = profile?.role === "admin" || profile?.role === "moderator";
 
   useEffect(() => {
     currentPathname.current = pathname;
@@ -44,7 +52,7 @@ export default function Navigation() {
         return;
       }
       if (!isActive) {
-        setAccountNotice("This account is suspended or unavailable. Contact ReadIt support for help.");
+        setAccountNotice("This account is suspended, banned, or otherwise unavailable. Contact ReadIt support for help.");
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) console.error("Could not sign out unavailable account:", signOutError.message);
         router.replace("/");
@@ -66,21 +74,44 @@ export default function Navigation() {
         return;
       }
 
-      const { data, error } = await supabase
+      type NavigationProfileRow = {
+        username: string;
+        display_name: string | null;
+        avatar_url: string | null;
+        is_verified?: boolean | null;
+      };
+      let navigationProfile: NavigationProfileRow | null = null;
+      let navigationProfileError: string | null = null;
+      const profileWithVerification = await supabase
         .from("profiles")
-        .select("username, display_name, avatar_url")
+        .select("username, display_name, avatar_url, is_verified")
         .eq("user_id", userId)
         .maybeSingle();
 
+      if (!profileWithVerification.error) {
+        navigationProfile = profileWithVerification.data as NavigationProfileRow | null;
+      } else if (profileWithVerification.error.message.toLowerCase().includes("is_verified")) {
+        const fallbackProfile = await supabase
+          .from("profiles")
+          .select("username, display_name, avatar_url")
+          .eq("user_id", userId)
+          .maybeSingle();
+        navigationProfile = fallbackProfile.data as NavigationProfileRow | null;
+        navigationProfileError = fallbackProfile.error?.message ?? null;
+      } else {
+        navigationProfileError = profileWithVerification.error.message;
+      }
+
       if (!active || currentUserId.current !== userId) return;
-      if (error) {
-        console.error("Could not load navigation profile:", error.message);
+      if (navigationProfileError) {
+        console.error("Could not load navigation profile:", navigationProfileError);
         return;
       }
-      setProfile(data ? {
-        username: data.username,
-        display_name: data.display_name ?? null,
-        avatar_url: data.avatar_url ?? null,
+      setProfile(navigationProfile ? {
+        username: navigationProfile.username,
+        display_name: navigationProfile.display_name ?? null,
+        avatar_url: navigationProfile.avatar_url ?? null,
+        is_verified: Boolean(navigationProfile.is_verified),
         role: null,
       } : null);
       const { data: isModerator, error: roleError } = await supabase.rpc("is_readit_moderator");
@@ -92,12 +123,21 @@ export default function Navigation() {
       if (isModerator) {
         setProfile((current) => current ? { ...current, role: "moderator" } : current);
       }
+      const { data: isAdminAccess, error: adminError } = await supabase.rpc("is_readit_admin");
+      if (!active || currentUserId.current !== userId) return;
+      if (adminError) {
+        console.error("Could not check navigation administrator access:", adminError.message);
+      } else {
+        setIsAdmin(Boolean(isAdminAccess));
+      }
     };
 
     const applySession = (sessionUser: User | null) => {
       currentUserId.current = sessionUser?.id ?? null;
       setUser(sessionUser);
       setProfile(null);
+      setIsAdmin(false);
+      setModerationCounts({ pendingUploads: 0, openReports: 0 });
       if (sessionUser) {
         setAccountNotice("");
         window.setTimeout(() => void loadProfile(sessionUser.id), 0);
@@ -138,11 +178,51 @@ export default function Navigation() {
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!accountReady || !isModerator || !user?.id) return;
+
+    let active = true;
+    const loadModerationCounts = async () => {
+      const [uploadsResult, reportsResult] = await Promise.all([
+        supabase.from("uploads").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        supabase.from("content_reports").select("id", { count: "exact", head: true }).in("status", ["submitted", "in_review"]),
+      ]);
+      if (!active) return;
+      if (uploadsResult.error || reportsResult.error) {
+        console.error(
+          "Could not load moderation queue counts:",
+          uploadsResult.error?.message ?? reportsResult.error?.message,
+        );
+        return;
+      }
+      setModerationCounts({
+        pendingUploads: uploadsResult.count ?? 0,
+        openReports: reportsResult.count ?? 0,
+      });
+    };
+
+    void loadModerationCounts();
+    const refresh = () => void loadModerationCounts();
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("readit-moderation-updated", refresh);
+    const channel = supabase
+      .channel(`readit-moderation-counts-${user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "uploads" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "content_reports" }, refresh)
+      .subscribe();
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("readit-moderation-updated", refresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [accountReady, isModerator, user?.id]);
+
   const profileName = profile?.display_name || user?.user_metadata?.display_name || user?.email || "Reader";
   const initial = profileName.trim().charAt(0).toUpperCase() || "?";
-  const profileUsername = profile?.username || user?.user_metadata?.username;
-  const accountReady = Boolean(user && profile && profileUsername);
-  const isModerator = profile?.role === "admin" || profile?.role === "moderator";
   const profileHref = profileUsername ? `/u/${encodeURIComponent(profileUsername)}` : "/me";
 
   if (AUTH_ROUTES.has(pathname) || pathname.startsWith("/auth/")) return null;
@@ -205,7 +285,7 @@ export default function Navigation() {
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {accountReady && (
               <>
-                <NotificationBell userId={user!.id} />
+                <NotificationBell key={user!.id} userId={user!.id} />
                 <Link
                   href={profileHref}
                   aria-label={`Open ${profileName}'s profile`}
@@ -343,6 +423,9 @@ export default function Navigation() {
                   <Link href="/reports" onClick={closeMenu} className={drawerLinkClass("/reports")}>
                     My reports
                   </Link>
+                  <Link href="/notifications" onClick={closeMenu} className={drawerLinkClass("/notifications")}>
+                    Notifications
+                  </Link>
                 </>
               )}
               {user ? (
@@ -379,11 +462,26 @@ export default function Navigation() {
               <>
                 <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Moderation</p>
                 <nav aria-label="Moderation" className="space-y-1">
+                  {isAdmin && (
+                    <Link href="/admin/users" onClick={closeMenu} className={drawerLinkClass("/admin/users")}>
+                      Manage accounts
+                    </Link>
+                  )}
                   <Link href="/admin/uploads" onClick={closeMenu} className={drawerLinkClass("/admin/uploads")}>
-                    Upload moderation
+                    <span>Upload moderation</span>
+                    {moderationCounts.pendingUploads > 0 && (
+                      <span className="ml-auto rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+                        {moderationCounts.pendingUploads > 99 ? "99+" : moderationCounts.pendingUploads}
+                      </span>
+                    )}
                   </Link>
                   <Link href="/admin/reports" onClick={closeMenu} className={drawerLinkClass("/admin/reports")}>
-                    Reports and copyright claims
+                    <span>Reports and copyright claims</span>
+                    {moderationCounts.openReports > 0 && (
+                      <span className="ml-auto rounded-full border border-orange-400/20 bg-orange-400/10 px-2 py-0.5 text-[11px] font-bold text-orange-200">
+                        {moderationCounts.openReports > 99 ? "99+" : moderationCounts.openReports}
+                      </span>
+                    )}
                   </Link>
                 </nav>
               </>
@@ -391,14 +489,17 @@ export default function Navigation() {
 
             <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Support and legal</p>
             <nav aria-label="Support and legal" className="space-y-1">
-              <Link href="/privacy" onClick={closeMenu} className={drawerLinkClass("/privacy")}>
-                Privacy policy
+              <Link href={LEGAL_LINKS.about} onClick={closeMenu} className={drawerLinkClass(LEGAL_LINKS.about)}>
+                About Us
               </Link>
-              <Link href="/terms" onClick={closeMenu} className={drawerLinkClass("/terms")}>
-                Terms of use
+              <Link href={LEGAL_LINKS.terms} onClick={closeMenu} className={drawerLinkClass(LEGAL_LINKS.terms)}>
+                Terms &amp; Conditions
               </Link>
-              <Link href="/upload-agreement" onClick={closeMenu} className={drawerLinkClass("/upload-agreement")}>
-                Upload agreement
+              <Link href={LEGAL_LINKS.privacy} onClick={closeMenu} className={drawerLinkClass(LEGAL_LINKS.privacy)}>
+                Privacy Policy
+              </Link>
+              <Link href={LEGAL_LINKS.contentPolicy} onClick={closeMenu} className={drawerLinkClass(LEGAL_LINKS.contentPolicy)}>
+                Content Policy
               </Link>
             </nav>
 
@@ -413,7 +514,10 @@ export default function Navigation() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-white">{profileName}</p>
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-white">
+                    <span className="truncate">{profileName}</span>
+                    {profile?.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                  </p>
                   {profileUsername && <p className="truncate text-xs text-slate-400">@{profileUsername}</p>}
                 </div>
               </div>

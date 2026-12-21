@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
+import VerifiedBadge from "./VerifiedBadge";
 
 type FypBook = {
   id: string;
@@ -27,6 +28,7 @@ type CreatorProfile = {
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  is_verified?: boolean | null;
 };
 
 type ShelfBookRow = {
@@ -507,18 +509,30 @@ export default function FypDashboard() {
       let creatorMap = new Map<string, CreatorProfile>();
 
       if (creatorIds.length > 0) {
-        const profilesResult = await supabase
+        let profileRows: CreatorProfile[] = [];
+        const verifiedProfilesResult = await supabase
           .from("profiles")
-          .select("user_id, username, display_name, avatar_url")
+          .select("user_id, username, display_name, avatar_url, is_verified")
           .in("user_id", creatorIds);
 
         if (!active) return;
 
-        if (!profilesResult.error) {
-          creatorMap = new Map(
-            ((profilesResult.data ?? []) as CreatorProfile[]).map((creator) => [creator.user_id, creator])
-          );
+        if (!verifiedProfilesResult.error) {
+          profileRows = (verifiedProfilesResult.data ?? []) as CreatorProfile[];
+        } else if (verifiedProfilesResult.error.message.toLowerCase().includes("is_verified")) {
+          const fallbackProfilesResult = await supabase
+            .from("profiles")
+            .select("user_id, username, display_name, avatar_url")
+            .in("user_id", creatorIds);
+
+          if (!active) return;
+
+          if (!fallbackProfilesResult.error) {
+            profileRows = (fallbackProfilesResult.data ?? []) as CreatorProfile[];
+          }
         }
+
+        creatorMap = new Map(profileRows.map((creator) => [creator.user_id, creator]));
       }
 
       const now = Date.now();
@@ -837,8 +851,12 @@ export default function FypDashboard() {
                         </h2>
 
                         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
-                          <span>
-                            by <span className="font-semibold text-slate-200">{authorDisplayName(featured)}</span>
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>by</span>
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+                              {authorDisplayName(featured)}
+                              {featured.creator?.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                            </span>
                           </span>
                           {featured.creator?.username && (
                             <>
@@ -983,7 +1001,10 @@ export default function FypDashboard() {
                       <div className="flex items-center gap-3">
                         <FypAvatar profile={featured.creator} name={creatorDisplayName(featured)} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-white">{creatorDisplayName(featured)}</p>
+                          <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-white">
+                            <span className="truncate">{creatorDisplayName(featured)}</span>
+                            {featured.creator?.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                          </p>
                           <p className="truncate text-[11px] text-slate-400">
                             {featured.creator?.username ? `@${featured.creator.username}` : "ReadIt creator"}
                           </p>
@@ -1085,8 +1106,9 @@ export default function FypDashboard() {
                               <h3 className="mt-2 line-clamp-2 text-sm font-bold leading-snug text-white transition group-hover:text-blue-200 sm:text-[15px]">
                                 <Link href={`/works/${book.id}`}>{book.title}</Link>
                               </h3>
-                              <p className="mt-1 line-clamp-1 text-[11px] text-slate-400">
-                                {authorDisplayName(book)}
+                              <p className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-slate-400">
+                                <span className="truncate">{authorDisplayName(book)}</span>
+                                {book.creator?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
                               </p>
 
                               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">

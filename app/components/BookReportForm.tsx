@@ -40,7 +40,18 @@ export default function BookReportForm({
         return;
       }
       setUserId(data.user?.id ?? null);
-      setVerified(Boolean(data.user?.email_confirmed_at));
+      if (!data.user) {
+        setVerified(false);
+        return;
+      }
+      const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+      if (!active) return;
+      if (verificationError) {
+        console.error("Could not check verification status:", verificationError.message);
+        setVerified(false);
+        return;
+      }
+      setVerified(Boolean(isVerified));
     };
     void loadUser();
     return () => {
@@ -53,7 +64,7 @@ export default function BookReportForm({
     setError("");
     setNotice("");
     if (!userId || !verified) {
-      setError("Sign in and verify your email before submitting a report.");
+      setError("This account is not eligible to submit reports yet.");
       return;
     }
 
@@ -127,8 +138,6 @@ export default function BookReportForm({
             <p className="text-sm text-slate-300">
               <Link href="/login" className="font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link> to submit a report.
             </p>
-          ) : !verified ? (
-            <p className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-sm text-amber-200">Verify your email before submitting a report.</p>
           ) : (
             <>
               {reportType === "content" ? (

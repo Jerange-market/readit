@@ -29,10 +29,10 @@ export function friendlyAuthError(message: string) {
     return "Account creation is blocked by a Supabase database setup issue. Apply supabase/migrations/202612140002_signup_repair.sql in the Supabase SQL Editor, then try again.";
   }
   if (normalized.includes("terms acceptance is missing or outdated")) {
-    return "Please review and accept the current Terms of Use before creating your account.";
+    return "Please review and accept the current Terms & Conditions before creating your account.";
   }
   if (normalized.includes("privacy acceptance is missing or outdated")) {
-    return "Please review and accept the current Privacy Notice before creating your account.";
+    return "Please review and accept the current Privacy Policy before creating your account.";
   }
   if (normalized.includes("email not confirmed")) {
     return "Verify your email address before logging in.";

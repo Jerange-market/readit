@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { PRIVACY_VERSION, safeAuthNextPath, TERMS_VERSION } from "../../authConfig";
 import { supabase } from "../../supabase";
 import AuthShell from "../../components/AuthShell";
+import { LEGAL_LINKS } from "../../lib/legalLinks";
 
 export default function AuthConsentPage() {
   const router = useRouter();
@@ -37,7 +38,7 @@ export default function AuthConsentPage() {
     event.preventDefault();
     setError("");
     if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
-      setError("Confirm that you are at least 13 and accept the current Terms of Use and Privacy Notice.");
+      setError("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
       return;
     }
 
@@ -69,7 +70,7 @@ export default function AuthConsentPage() {
         </span>
         <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Confirm your account details</h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">
-          Before continuing, confirm your age and review the current ReadIt terms and privacy notice.
+          Before continuing, confirm your age and review the current ReadIt Terms &amp; Conditions and Privacy Policy.
         </p>
 
         {error && (
@@ -104,8 +105,8 @@ export default function AuthConsentPage() {
                 />
                 <span>
                   I accept the{" "}
-                  <Link href="/terms" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-                    Terms of Use
+                  <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                    Terms &amp; Conditions
                   </Link>
                   .
                 </span>
@@ -119,8 +120,8 @@ export default function AuthConsentPage() {
                 />
                 <span>
                   I have read and accept the{" "}
-                  <Link href="/privacy" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-                    Privacy Notice
+                  <Link href={LEGAL_LINKS.privacy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                    Privacy Policy
                   </Link>
                   .
                 </span>

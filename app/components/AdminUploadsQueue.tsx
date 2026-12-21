@@ -210,6 +210,7 @@ export default function AdminUploadsQueue() {
     }
     setUploads((current) => current.filter((item) => item.id !== upload.id));
     setPreview((current) => current?.id === upload.id ? null : current);
+    window.dispatchEvent(new Event("readit-moderation-updated"));
     let noticeText = `Approved “${upload.title}”. The published book is available at /works/${workId}.`;
     if (upload.cover_path) {
       const { error: cleanupError } = await supabase.storage
@@ -235,6 +236,7 @@ export default function AdminUploadsQueue() {
     }
     setUploads((current) => current.filter((item) => item.id !== upload.id));
     setPreview((current) => current?.id === upload.id ? null : current);
+    window.dispatchEvent(new Event("readit-moderation-updated"));
     let noticeText = `Rejected “${upload.title}”. The submitter can see your note.`;
     if (upload.cover_path) {
       const { error: cleanupError } = await supabase.storage

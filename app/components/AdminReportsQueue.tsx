@@ -120,6 +120,7 @@ export default function AdminReportsQueue() {
       setError(updateError.message);
       return;
     }
+    window.dispatchEvent(new Event("readit-moderation-updated"));
 
     if (status === "in_review") {
       setReports((current) => current.map((item) => item.id === report.id

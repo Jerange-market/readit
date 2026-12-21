@@ -22,6 +22,13 @@ use Supabase. Apply the migrations in order in the Supabase SQL Editor:
 15. [`202612190002_profile_banner_notifications.sql`](./supabase/migrations/202612190002_profile_banner_notifications.sql)
 16. [`202612190003_catalog_complete.sql`](./supabase/migrations/202612190003_catalog_complete.sql)
 17. [`202612190004_book_link_moderation.sql`](./supabase/migrations/202612190004_book_link_moderation.sql)
+18. [`202612200001_manual_profile_verification.sql`](./supabase/migrations/202612200001_manual_profile_verification.sql)
+19. [`202612200002_public_profile_verification_badge.sql`](./supabase/migrations/202612200002_public_profile_verification_badge.sql)
+20. [`202612200003_account_moderation_verification_notifications.sql`](./supabase/migrations/202612200003_account_moderation_verification_notifications.sql)
+21. [`202612200004_remove_sample_books.sql`](./supabase/migrations/202612200004_remove_sample_books.sql)
+22. [`202612210001_notification_experience.sql`](./supabase/migrations/202612210001_notification_experience.sql)
+23. [`202612210002_profile_change_cooldowns.sql`](./supabase/migrations/202612210002_profile_change_cooldowns.sql)
+24. [`202612210003_follow_requirements.sql`](./supabase/migrations/202612210003_follow_requirements.sql)
 
 The first migration expects the existing `public.works` catalog table and a
 Supabase Auth project. The second creates a public profile-picture bucket with
@@ -44,7 +51,8 @@ The eighth migration stores the 13+ age confirmation and accepted Terms and
 Privacy versions with database timestamps. It also adds `account_status`
 (`active` or `suspended`) and makes verified-user and moderator checks respect
 that status. Account roles and status are not user-editable; an administrator
-can update them in the Supabase SQL Editor.
+can update them in the Supabase SQL Editor. The twentieth migration adds
+`banned` as a third status and administrator tools for managing accounts.
 The Authors tab also searches public ReadIt profiles by username and display
 name. Usernames are case-insensitively unique; the database index remains the
 source of truth if two signups race for the same name.
@@ -55,9 +63,9 @@ author editing and withdrawal controls, private content reports and copyright
 claims, and persistent notifications. PDF uploads must contain extractable text;
 image-only PDFs do not receive OCR. DOCX import extracts text and does not
 preserve document formatting or images.
-It also advances the Terms, Privacy Notice, and Upload Agreement versions.
+It also advances the Terms, Privacy Policy, and Content Policy versions.
 Existing signed-in users will be asked to accept the updated Terms and Privacy
-Notice after this migration is applied.
+Policy after this migration is applied.
 Migration 9 depends on migration 5: migration 5 adds `uploads.cover_path` and
 `uploads.cover_mime_type`, which migration 9 uses in its upload policy. If
 migration 9 is run first, that policy fails and the rest of the file is not
@@ -76,7 +84,11 @@ public reading; withdrawal keeps the book record and content rather than
 deleting it. Readers can report a book or submit a private copyright claim at
 the book page, then track the outcome at `/reports`. Moderators handle these at
 `/admin/reports`. The notification bell stores follow, like, review, upload-decision,
-and report-status notifications in the database.
+report-status, verification, and moderation-queue notifications in the database.
+It updates live through Supabase Realtime, groups repeated likes and follows,
+shows browser alerts for important updates while ReadIt is open, and links to
+the full notification center at `/notifications` for filtering, preferences,
+read/unread controls, and clearing read notifications.
 The eleventh migration hardens email signup profile creation and consent
 recording. If signup reports a database error, apply the thirteenth migration
 below; it repairs the two known trigger causes. If signup still fails after
@@ -108,6 +120,50 @@ ISBN-aware ReadIt search, normalized author metadata, full edition persistence,
 curated read/buy/library links, and catalog cover attribution/storage support.
 The seventeenth migration lets moderators add, edit, and remove those links;
 database RLS prevents non-moderators from changing them.
+The eighteenth migration replaces the email-confirmation-based reader check with
+a manual `profiles.is_verified` flag. Administrators verify or unverify readers
+in the Supabase SQL Editor by username. Existing profiles start unverified;
+verify your own account and any trusted accounts after applying the migration.
+The nineteenth migration grants public read access only to `profiles.is_verified`
+so the blue verified tick can appear beside a verified reader's username on their
+profile page. The flag remains administrator-controlled; readers cannot update it.
+Elsewhere in the app the tick appears beside the reader's display name, including
+search results, follower/following lists, the For You Page, book pages and
+reviews, navigation, and My Library.
+
+The twentieth migration adds the `banned` account status, a `verified`
+notification type, a database trigger that sends a congratulations notification
+when a reader becomes verified, and administrator-only RPCs for listing accounts,
+changing verification, and suspending, banning, or restoring accounts. It also
+backfills the congratulations notification for readers who were already verified
+before the migration; the notification bell displays it with the blue verified
+tick. Administrators can manage accounts at `/admin/users`; the page appears in
+the slide-out menu under Moderation for accounts with the `admin` role.
+
+The twenty-first migration removes the six legacy seeded sample books
+(Frankenstein, Dracula, The Jungle Book, Pride and Prejudice, Moby Dick, and
+1984) from the catalog, so they no longer appear in Books, Authors, or any other
+section. Real imported catalog books and user-uploaded books are unaffected.
+
+The twenty-second migration adds notification preferences (`likes_enabled`,
+`follows_enabled`, `reviews_enabled`), an `upload_submitted` notification type
+for moderators, a trigger that alerts active moderators and administrators when
+a new upload is submitted, richer rejection/report outcome messages with the
+moderator note, and a trigger change so only a new review notifies the author
+(not later edits). It also adds the notification tables to the
+`supabase_realtime` publication for live bell updates, notification-center
+updates, and moderation queue badges. The `/notifications` page lets signed-in
+readers filter, mark read/unread, delete, clear read notifications, and manage
+notification preferences. Browser notifications use the browser Notification
+API for important updates while ReadIt is open; no email or closed-tab push
+provider is configured by this repository.
+
+The twenty-third migration adds profile identity change cooldowns. Readers can
+change their username once every 30 days and their display name once every 7
+days. The edit-profile form shows the rule and the remaining wait time, and a
+database trigger enforces the same limits even if a client bypasses the form.
+Existing accounts may make their first change immediately; later changes are
+subject to the cooldown.
 
 ## Global book catalog search
 
@@ -179,15 +235,60 @@ the bearer token, verifies the account, re-fetches canonical metadata from the
 selected external source, and imports through the security-definer RPC instead
 of trusting client-submitted book details.
 
-After applying the migrations above, assign your own trusted account the moderator
-role from the Supabase SQL Editor (replace the username with your exact
-`profiles.username`):
+After applying the migrations above, assign your own trusted account the
+administrator role from the Supabase SQL Editor (replace the username with your
+exact `profiles.username`):
 
 ```sql
 update public.profiles
 set role = 'admin'
 where username = 'your-username';
 ```
+
+Reader verification is manual and administrator-controlled. After applying
+migration 20, administrators can use `/admin/users` to search for an account and
+choose **Verify**, **Unverify**, **Suspend account**, **Ban account**, or
+**Restore account**. The same actions are available in the Supabase SQL Editor
+with the reader's exact `profiles.username` (usernames are stored lowercase):
+
+```sql
+-- Verify a reader
+update public.profiles
+set is_verified = true
+where username = 'person-username';
+
+-- Unverify a reader
+update public.profiles
+set is_verified = false
+where username = 'person-username';
+
+-- Suspend an account temporarily
+update public.profiles
+set account_status = 'suspended'
+where username = 'person-username';
+
+-- Ban an account
+update public.profiles
+set account_status = 'banned'
+where username = 'person-username';
+
+-- Restore an account after a suspension or ban
+update public.profiles
+set account_status = 'active'
+where username = 'person-username';
+
+-- View verification and moderation status
+select username, is_verified, account_status, role
+from public.profiles
+order by username;
+```
+
+Verified active accounts can block readers, like and review books, upload
+books, submit reports, add catalog books, save reading progress, and manage
+shelves and saved quotes. Any active account can follow another account;
+verification is no longer required to follow. Unverified accounts can still
+sign in, browse, and read. Suspended and banned accounts are signed out by the
+app and blocked from protected actions until an administrator restores them.
 
 The For You Page at `/fyp` is the app home and displays only published books
 created by ReadIt users, ranked by likes, ratings, and reader momentum. The old
@@ -199,19 +300,18 @@ needs no new database migration. Its "Add to library" button saves a book to the
 signed-in user's "Want to Read" shelf.
 
 The user upload page is `/upload`; moderators use `/admin/uploads` and
-`/admin/reports`. Basic privacy, terms, and upload-agreement pages are available
-at `/privacy`, `/terms`, and `/upload-agreement`. These are initial product
-notices, not legal advice; have them reviewed and completed before a public
-launch. The upload workflow requires a rights attestation but does not
-independently verify ownership. Submissions remain quarantined until a malware
-scanner is configured.
+`/admin/reports`, and administrators manage verification and account access at
+`/admin/users` after applying migration 20. Legal pages are hosted at
+`https://jerange-market.github.io/readit-legal/` (Terms & Conditions, Privacy
+Policy, Content Policy, and About Us). The legacy `/privacy`, `/terms`, and
+`/upload-agreement` routes redirect to the matching external pages. The upload
+workflow requires a rights attestation but does not independently verify
+ownership. Submissions remain quarantined until a malware scanner is configured.
 
 The migration adds Row Level Security policies and keeps profile email addresses
 out of client-readable columns. Sign-in currently uses email, not username.
-In development, the search page displays clearly labeled sample previews to test
-book details and the reader. These samples are not saved to Supabase, are not
-shown in production, and never appear on the FYP. Selecting “Read book” opens a
-focused reader in a separate tab with a dark navy open-book spread, chapter
+Selecting “Read book” opens a focused reader in a separate tab with a dark navy
+open-book spread, chapter
 headers and page footers, fade and book-open animations, page controls, font
 size and serif/sans toggles, a night/warm page theme switch, fullscreen support,
 and quote saving. The reader's narration uses the best available English browser
@@ -247,8 +347,11 @@ ReadIt does not offer Google or any other social sign-in.
   session on `/reset-password`.
 
 For moderator access, assign `role = 'moderator'` or `role = 'admin'` using the
-trusted SQL Editor. To suspend an account, set its `account_status` to
-`'suspended'`; set it back to `'active'` to restore access.
+trusted SQL Editor. Reader verification is separate from sign-in email
+confirmation; grant it with `is_verified = true` as shown above. To suspend an
+account, set its `account_status` to `'suspended'`; to ban it, use `'banned'`;
+set it back to `'active'` to restore access. Administrators can perform the same
+actions at `/admin/users` after applying migration 20.
 
 ## Getting Started
 

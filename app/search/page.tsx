@@ -4,15 +4,25 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { demoBooks, type DemoBook } from "../demoBooks";
 import type { BookSearchResponse, ExternalAuthorResult, ExternalBook } from "../lib/bookCatalogTypes";
 import { externalAuthorPath, externalBookKey } from "../lib/bookCatalogTypes";
 import { supabase } from "../supabase";
+import VerifiedBadge from "../components/VerifiedBadge";
 
 type SearchTab = "books" | "authors" | "isbn";
 type SortMode = "relevance" | "newest" | "popular";
 
-type CatalogBook = Omit<DemoBook, "demo" | "cover_gradient"> & Partial<Pick<DemoBook, "demo" | "cover_gradient">> & {
+type CatalogBook = {
+  id: string;
+  title: string;
+  author_display: string | null;
+  description: string | null;
+  cover_url: string | null;
+  rating_avg: number | string;
+  rating_count: number;
+  like_count: number;
+  tts_allowed: boolean;
+  section: string | null;
   source_type?: string | null;
   published_year?: number | null;
   publisher?: string | null;
@@ -137,12 +147,12 @@ type AccountResult = {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
+  is_verified: boolean;
 };
 
 const sectionLabels: Record<string, string> = {
   novels: "Community",
   education: "Learning",
-  samples: "Sample previews",
 };
 
 const sourceLabels: Record<string, string> = {
@@ -224,7 +234,7 @@ function BookCover({ book }: { book: CatalogBook }) {
       ) : (
         <div className="absolute inset-0 flex flex-col justify-between p-2.5 text-white">
           <span className="text-[8px] font-semibold uppercase tracking-[0.18em] text-blue-100/80">
-            {book.demo ? "ReadIt sample" : "ReadIt"}
+            ReadIt
           </span>
           <div className="drop-shadow-sm">
             <p className="line-clamp-3 font-serif text-xs font-bold leading-tight text-white/90 sm:text-sm">{book.title}</p>
@@ -294,7 +304,6 @@ export default function SearchPage() {
   const [externalBooks, setExternalBooks] = useState<ExternalBook[]>([]);
   const [externalAuthors, setExternalAuthors] = useState<ExternalAuthorResult[]>([]);
   const [externalSource, setExternalSource] = useState("");
-  const [usingDemo, setUsingDemo] = useState(false);
   const [selectedSection, setSelectedSection] = useState("all");
   const [selectedAuthor, setSelectedAuthor] = useState("all");
   const [selectedSubject, setSelectedSubject] = useState("all");
@@ -318,14 +327,8 @@ export default function SearchPage() {
   const lastSearchRef = useRef("");
   const runSearchRef = useRef<(searchText: string, searchTab: SearchTab) => Promise<void>>(async () => {});
 
-  const installBooks = useCallback((realBooks: CatalogBook[], searchText = "", includeSamples = true) => {
-    const sampleResults = includeSamples && process.env.NODE_ENV === "development"
-      ? demoBooks.filter((book) =>
-          !searchText
-          || `${book.title} ${book.author_display ?? ""}`.toLowerCase().includes(searchText.toLowerCase()))
-      : [];
-    setCatalog([...realBooks, ...sampleResults]);
-    setUsingDemo(sampleResults.length > 0);
+  const installBooks = useCallback((books: CatalogBook[]) => {
+    setCatalog(books);
   }, []);
 
   const loadCatalog = useCallback(async () => {
@@ -335,7 +338,7 @@ export default function SearchPage() {
       installBooks(rows);
     } catch (catalogError) {
       setError(catalogError instanceof Error ? catalogError.message : "Could not load the ReadIt catalog.");
-      installBooks([], "", false);
+      installBooks([]);
     }
     setLoading(false);
   }, [installBooks]);
@@ -352,7 +355,7 @@ export default function SearchPage() {
       (catalogError: unknown) => {
         if (!active) return;
         setError(catalogError instanceof Error ? catalogError.message : "Could not load the ReadIt catalog.");
-        installBooks([], "", false);
+        installBooks([]);
         setLoading(false);
       },
     );
@@ -466,7 +469,7 @@ export default function SearchPage() {
       setExternalLoading(false);
       setLoading(false);
       setError("Enter a valid ISBN-10 or ISBN-13. Spaces and hyphens are allowed.");
-      installBooks([], "", false);
+      installBooks([]);
       return;
     }
 
@@ -499,11 +502,11 @@ export default function SearchPage() {
       ? (async () => {
           const usernameTerm = normalized.toLowerCase().replace(/[^a-z0-9_]/g, "");
           const usernameSearch = usernameTerm.length >= 2
-            ? supabase.from("profiles").select("user_id, username, display_name, bio, avatar_url")
+            ? supabase.from("profiles").select("user_id, username, display_name, bio, avatar_url, is_verified")
                 .eq("is_private", false).ilike("username", `%${usernameTerm}%`).limit(25)
             : Promise.resolve({ data: [] as AccountResult[], error: null });
           const displayNameSearch = supabase.from("profiles")
-            .select("user_id, username, display_name, bio, avatar_url")
+            .select("user_id, username, display_name, bio, avatar_url, is_verified")
             .eq("is_private", false).ilike("display_name", pattern).limit(25);
           const [usernameResult, displayNameResult] = await Promise.all([usernameSearch, displayNameSearch]);
           const profilesById = new Map<string, AccountResult>();
@@ -539,10 +542,10 @@ export default function SearchPage() {
 
       if (localErrorMessage || accountResult.error) {
         setError(localErrorMessage || accountResult.error?.message || "Could not search books or profiles.");
-        installBooks([], "", false);
+        installBooks([]);
         setAccounts([]);
       } else {
-        installBooks(localBooks, searchTab === "isbn" ? "" : normalized, searchTab !== "isbn");
+        installBooks(localBooks);
         setAccounts(accountResult.data);
       }
 
@@ -556,7 +559,7 @@ export default function SearchPage() {
       setLoading(false);
       setExternalLoading(false);
       setError(searchFailure instanceof Error ? searchFailure.message : "Could not search books or profiles.");
-      installBooks([], "", false);
+      installBooks([]);
       setAccounts([]);
     }
   };
@@ -664,7 +667,7 @@ export default function SearchPage() {
   };
 
   const addLocalBookToLibrary = async (book: CatalogBook) => {
-    if (!userId || book.demo) return;
+    if (!userId) return;
     if (savedWorkIds.has(book.id)) {
       setNotice(`“${book.title}” is already in your library.`);
       return;
@@ -728,32 +731,6 @@ export default function SearchPage() {
     return [...byName.values()].sort((a, b) =>
       b.books.length - a.books.length || a.name.localeCompare(b.name));
   }, [catalog]);
-
-  const sections = useMemo(() => [...new Set(catalog.map((book) => book.section).filter((value): value is string => Boolean(value)))], [catalog]);
-  const subjectOptions = useMemo(() => {
-    const values = new Set<string>();
-    for (const book of catalog) {
-      for (const subject of book.subjects ?? []) {
-        if (subject.trim()) values.add(subject.trim());
-      }
-    }
-    for (const book of externalBooks) {
-      for (const subject of book.subjects ?? []) {
-        if (subject.trim()) values.add(subject.trim());
-      }
-    }
-    return [...values].sort((a, b) => a.localeCompare(b)).slice(0, 60);
-  }, [catalog, externalBooks]);
-  const languageOptions = useMemo(() => {
-    const values = new Set<string>();
-    for (const book of catalog) {
-      if (book.language?.trim()) values.add(book.language.trim());
-    }
-    for (const book of externalBooks) {
-      if (book.language?.trim()) values.add(book.language.trim());
-    }
-    return [...values].sort((a, b) => a.localeCompare(b));
-  }, [catalog, externalBooks]);
 
   const yearFromNumber = Number.parseInt(yearFrom, 10);
   const yearToNumber = Number.parseInt(yearTo, 10);
@@ -853,20 +830,6 @@ export default function SearchPage() {
     setTab("books");
     void runSearch(authorName, "books");
   };
-
-  const sectionCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const book of catalog) {
-      if (!book.section) continue;
-      counts[book.section] = (counts[book.section] ?? 0) + 1;
-    }
-    return counts;
-  }, [catalog]);
-
-  const authoredBookCount = useMemo(
-    () => authors.reduce((total, author) => total + author.books.length, 0),
-    [authors],
-  );
 
   const hasActiveFilters = selectedSection !== "all"
     || selectedAuthor !== "all"
@@ -999,166 +962,8 @@ export default function SearchPage() {
             {notice}
           </p>
         )}
-        {usingDemo && (
-          <p role="status" className="mb-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">
-            Sample books are shown for development testing only. They are not saved to your catalog.
-          </p>
-        )}
-
         {tab !== "authors" ? (
-          <div className="grid items-start gap-5 lg:grid-cols-[216px_minmax(0,1fr)] xl:gap-6">
-            <aside className="self-start rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur lg:sticky lg:top-24">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-100">Filter options</h2>
-                <span aria-hidden="true" className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                    <path d="M4 7h8M17 7h3M4 17h3M12 17h8M4 12h4M13 12h7" />
-                    <circle cx="14.5" cy="7" r="1.8" />
-                    <circle cx="10.5" cy="17" r="1.8" />
-                    <circle cx="11" cy="12" r="1.8" />
-                  </svg>
-                </span>
-              </div>
-
-              <div className="mt-3 sm:columns-2 sm:gap-5 lg:columns-1">
-              <fieldset className="mb-3 break-inside-avoid">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Categories</legend>
-                <div className="space-y-0.5">
-                  <label className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition hover:bg-white/[0.05] ${selectedSection === "all" ? "font-semibold text-blue-200" : "text-slate-300"}`}>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <input type="checkbox" name="section" checked={selectedSection === "all"} onChange={() => setSelectedSection("all")} className="h-3.5 w-3.5 rounded accent-blue-500" />
-                      <span className="truncate">All categories</span>
-                    </span>
-                    <span className="text-[11px] font-normal tabular-nums text-slate-500">{catalog.length}</span>
-                  </label>
-                  {sections.map((section) => (
-                    <label key={section} className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition hover:bg-white/[0.05] ${selectedSection === section ? "font-semibold text-blue-200" : "text-slate-300"}`}>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <input type="checkbox" name="section" checked={selectedSection === section} onChange={() => setSelectedSection(selectedSection === section ? "all" : section)} className="h-3.5 w-3.5 rounded accent-blue-500" />
-                        <span className="truncate">{sectionLabels[section] ?? section}</span>
-                      </span>
-                      <span className="text-[11px] font-normal tabular-nums text-slate-500">{sectionCounts[section] ?? 0}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              {authors.length > 0 && (
-                <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                  <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Authors</legend>
-                  <div className="max-h-40 space-y-0.5 overflow-y-auto pr-1">
-                    <label className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition hover:bg-white/[0.05] ${selectedAuthor === "all" ? "font-semibold text-blue-200" : "text-slate-300"}`}>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <input type="checkbox" name="author" checked={selectedAuthor === "all"} onChange={() => setSelectedAuthor("all")} className="h-3.5 w-3.5 rounded accent-blue-500" />
-                        <span className="truncate">All authors</span>
-                      </span>
-                      <span className="text-[11px] font-normal tabular-nums text-slate-500">{authoredBookCount}</span>
-                    </label>
-                    {authors.map((author) => (
-                      <label key={author.name} className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition hover:bg-white/[0.05] ${selectedAuthor === author.name ? "font-semibold text-blue-200" : "text-slate-300"}`}>
-                        <span className="flex min-w-0 items-center gap-2">
-                          <input type="checkbox" name="author" checked={selectedAuthor === author.name} onChange={() => setSelectedAuthor(selectedAuthor === author.name ? "all" : author.name)} className="h-3.5 w-3.5 rounded accent-blue-500" />
-                          <span className="truncate">{author.name}</span>
-                        </span>
-                        <span className="text-[11px] font-normal tabular-nums text-slate-500">{author.books.length}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-
-              <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Genre / subject</legend>
-                <select
-                  aria-label="Genre or subject"
-                  value={selectedSubject}
-                  onChange={(event) => setSelectedSubject(event.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-[#08162b] px-2 py-1.5 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none"
-                >
-                  <option value="all">All genres / subjects</option>
-                  {subjectOptions.map((subject) => (
-                    <option key={subject} value={subject}>{subject}</option>
-                  ))}
-                </select>
-              </fieldset>
-
-              <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Language</legend>
-                <select
-                  aria-label="Language"
-                  value={languageFilter}
-                  onChange={(event) => setLanguageFilter(event.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-[#08162b] px-2 py-1.5 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none"
-                >
-                  <option value="all">All languages</option>
-                  {languageOptions.map((language) => (
-                    <option key={language} value={language}>{language}</option>
-                  ))}
-                </select>
-              </fieldset>
-
-              <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Publication year</legend>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1000}
-                    max={3000}
-                    value={yearFrom}
-                    onChange={(event) => setYearFrom(event.target.value)}
-                    placeholder="From"
-                    aria-label="Published from year"
-                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#08162b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-blue-400/70 focus:outline-none"
-                  />
-                  <span aria-hidden="true" className="text-slate-600">–</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1000}
-                    max={3000}
-                    value={yearTo}
-                    onChange={(event) => setYearTo(event.target.value)}
-                    placeholder="To"
-                    aria-label="Published to year"
-                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#08162b] px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-blue-400/70 focus:outline-none"
-                  />
-                </div>
-              </fieldset>
-
-              <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Format / availability</legend>
-                <select
-                  aria-label="Format or availability"
-                  value={formatFilter}
-                  onChange={(event) => setFormatFilter(event.target.value as typeof formatFilter)}
-                  className="w-full rounded-lg border border-white/10 bg-[#08162b] px-2 py-1.5 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none"
-                >
-                  <option value="all">All formats</option>
-                  <option value="readit">Read in ReadIt</option>
-                  <option value="readaloud">Read-aloud available</option>
-                  <option value="external">Catalog only (metadata)</option>
-                </select>
-              </fieldset>
-
-              <fieldset className="mb-3 break-inside-avoid border-t border-white/[0.08] pt-3">
-                <legend className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Sort</legend>
-                <div className="space-y-0.5">
-                  {([
-                    ["relevance", "Relevance"],
-                    ["newest", "Newest"],
-                    ["popular", "Most popular"],
-                  ] as const).map(([value, label]) => (
-                    <label key={value} className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition hover:bg-white/[0.05] ${sortMode === value ? "font-semibold text-blue-200" : "text-slate-300"}`}>
-                      <input type="radio" name="sort" checked={sortMode === value} onChange={() => setSortMode(value)} className="h-3.5 w-3.5 accent-blue-500" />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              </div>
-            </aside>
-
+          <div>
             <section aria-labelledby="books-heading">
               <h2 id="books-heading" className="sr-only">
                 {tab === "isbn" ? "ISBN results in ReadIt" : appliedQuery ? "Books in ReadIt" : "Books"}
@@ -1259,14 +1064,12 @@ export default function SearchPage() {
                   {filteredBooks.map((book) => {
                     const externalRecord = book.source_type === "external_catalog";
                     const topRated = Number(book.rating_avg) >= 4.5 && Number(book.rating_count) > 0;
-                    const badgeLabel = book.demo ? "Sample" : externalRecord ? "Catalog" : topRated ? "Top rated" : "ReadIt";
-                    const badgeTone = book.demo
-                      ? "border-emerald-400/40 bg-emerald-500 text-white"
-                      : externalRecord
-                        ? "border-blue-400/40 bg-blue-500 text-white"
-                        : topRated
-                          ? "border-orange-400/40 bg-orange-500 text-white"
-                          : "border-blue-400/40 bg-blue-500 text-white";
+                    const badgeLabel = externalRecord ? "Catalog" : topRated ? "Top rated" : "ReadIt";
+                    const badgeTone = externalRecord
+                      ? "border-blue-400/40 bg-blue-500 text-white"
+                      : topRated
+                        ? "border-orange-400/40 bg-orange-500 text-white"
+                        : "border-blue-400/40 bg-blue-500 text-white";
                     return (
                       <li key={book.id} className="group flex gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-3 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-0.5 hover:border-blue-400/40">
                         <div className="relative w-[30%] min-w-[82px] max-w-[108px] shrink-0 self-start">
@@ -1294,7 +1097,7 @@ export default function SearchPage() {
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold uppercase tracking-wide text-blue-300">
                             <span>
-                              {sectionLabels[book.section ?? ""] ?? (book.demo ? "Sample book" : externalRecord ? "Global catalog" : "Book")}
+                              {sectionLabels[book.section ?? ""] ?? (externalRecord ? "Global catalog" : "Book")}
                             </span>
                             {book.published_year && (
                               <span className="font-medium normal-case tracking-normal text-slate-500">{book.published_year}</span>
@@ -1322,7 +1125,7 @@ export default function SearchPage() {
                               className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
                               Read Preview
                             </Link>
-                            {!book.demo && (userId ? (
+                            {userId ? (
                               savedWorkIds.has(book.id) ? (
                                 <Link
                                   href="/me"
@@ -1348,7 +1151,7 @@ export default function SearchPage() {
                               >
                                 Add to Library
                               </Link>
-                            ))}
+                            )}
                           </div>
                         </div>
                       </li>
@@ -1526,11 +1329,7 @@ export default function SearchPage() {
                       <ul className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
                         {author.books.slice(0, 4).map((book) => (
                           <li key={book.id}>
-                            {book.demo ? (
-                              <span className="text-sm text-slate-300">{book.title}</span>
-                            ) : (
-                              <Link href={`/works/${book.id}`} className="text-sm text-blue-300 transition hover:text-blue-200 hover:underline">{book.title}</Link>
-                            )}
+                            <Link href={`/works/${book.id}`} className="text-sm text-blue-300 transition hover:text-blue-200 hover:underline">{book.title}</Link>
                           </li>
                         ))}
                       </ul>
@@ -1690,7 +1489,10 @@ export default function SearchPage() {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <h3 className="truncate font-bold text-slate-100">{name}</h3>
+                            <h3 className="flex min-w-0 items-center gap-1.5 font-bold text-slate-100">
+                              <span className="truncate">{name}</span>
+                              {account.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                            </h3>
                             <p className="truncate text-sm text-slate-400">@{account.username}</p>
                           </div>
                         </div>

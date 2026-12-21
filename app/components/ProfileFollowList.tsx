@@ -4,12 +4,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import VerifiedBadge from "./VerifiedBadge";
 
 type FollowListProfile = {
   user_id: string;
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  is_verified: boolean;
 };
 
 type FollowListProps = {
@@ -18,7 +20,7 @@ type FollowListProps = {
 };
 
 export default function ProfileFollowList({ username, type }: FollowListProps) {
-  const [owner, setOwner] = useState<{ username: string; display_name: string | null } | null>(null);
+  const [owner, setOwner] = useState<{ username: string; display_name: string | null; is_verified: boolean } | null>(null);
   const [people, setPeople] = useState<FollowListProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -31,7 +33,7 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
       setError("");
 
       const { data: ownerData, error: ownerError } = await supabase
-        .from("profiles").select("user_id, username, display_name")
+        .from("profiles").select("user_id, username, display_name, is_verified")
         .eq("username", username).maybeSingle();
       if (!active) return;
       if (ownerError) {
@@ -45,7 +47,11 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
         return;
       }
 
-      setOwner({ username: ownerData.username, display_name: ownerData.display_name });
+      setOwner({
+        username: ownerData.username,
+        display_name: ownerData.display_name,
+        is_verified: Boolean(ownerData.is_verified),
+      });
       let userIds: string[];
       if (type === "followers") {
         const { data: edges, error: edgeError } = await supabase.from("follows")
@@ -78,7 +84,7 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
       }
 
       const { data: profileData, error: peopleError } = await supabase
-        .from("profiles").select("user_id, username, display_name, avatar_url")
+        .from("profiles").select("user_id, username, display_name, avatar_url, is_verified")
         .in("user_id", userIds);
       if (!active) return;
       if (peopleError) {
@@ -112,7 +118,11 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
         </Link>
         <section className="mt-5 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-7">
           <h1 className="text-2xl font-bold text-white">{title}</h1>
-          <p className="mt-1 text-sm text-slate-400">{profileName}&apos;s {title.toLowerCase()}</p>
+          <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-slate-400">
+            <span>{profileName}</span>
+            {owner?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+            <span>&apos;s {title.toLowerCase()}</span>
+          </p>
 
           {loading ? (
             <p role="status" className="py-10 text-center text-slate-500">Loading {title.toLowerCase()}...</p>
@@ -146,7 +156,10 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-white">{name}</p>
+                        <p className="flex min-w-0 items-center gap-1.5 font-semibold text-white">
+                          <span className="truncate">{name}</span>
+                          {person.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                        </p>
                         <p className="truncate text-sm text-slate-500">@{person.username}</p>
                       </div>
                     </div>

@@ -1,24 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
+import {
+  BROWSER_NOTIFICATION_STORAGE_KEY,
+  formatRelativeTime,
+  groupNotifications,
+  isImportantNotification,
+  loadNotificationsPage,
+  loadUnreadNotificationCount,
+  type NotificationGroup,
+  type UserNotification,
+} from "../lib/notifications";
+import NotificationMessage from "./NotificationMessage";
 
-type UserNotification = {
+type ToastNotice = {
   id: string;
   message: string;
   href: string;
-  created_at: string;
-  read_at: string | null;
-  actor_id?: string | null;
-  actor_name?: string | null;
-  notification_type: string;
-};
-
-type NotificationProfileRow = {
-  user_id: string;
-  username: string | null;
-  display_name: string | null;
+  unavailable: boolean;
 };
 
 export default function NotificationBell({ userId }: { userId: string }) {
@@ -28,119 +30,81 @@ export default function NotificationBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const initializedRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    const baseColumns = "id, message, href, created_at, read_at, notification_type, actor_id";
-    const countPromise = supabase.from("notifications")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .is("read_at", null);
+  const showToast = useCallback((notification: UserNotification) => {
+    setToast({
+      id: notification.id,
+      message: notification.message,
+      href: notification.href,
+      unavailable: notification.unavailable,
+    });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 7_000);
+  }, []);
 
-    let listResult: { data: unknown; error: { code?: string; message: string } | null } = await supabase.from("notifications")
-      .select(`${baseColumns}, actor_name`)
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(20);
-    if (listResult.error && (
-      listResult.error.code === "42703"
-      || listResult.error.message.toLowerCase().includes("actor_name")
-    )) {
-      listResult = await supabase.from("notifications")
-        .select(baseColumns)
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(20);
+  const showBrowserNotification = useCallback((notification: UserNotification) => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (window.localStorage.getItem(BROWSER_NOTIFICATION_STORAGE_KEY) !== "1") return;
+    if (window.Notification.permission !== "granted") return;
+    if (!isImportantNotification(notification.notification_type)) return;
+
+    try {
+      const browserNotification = new window.Notification("ReadIt", {
+        body: notification.message,
+        icon: "/readit-logo-v2.png",
+        tag: notification.id,
+      });
+      browserNotification.onclick = () => {
+        window.focus();
+        if (!notification.unavailable) window.location.assign(notification.href);
+        browserNotification.close();
+      };
+    } catch {
+      // Some browsers block constructing notifications outside a service worker.
     }
-    const countResult = await countPromise;
+  }, []);
 
-    if (listResult.error || countResult.error) {
-      const setupError = listResult.error?.code === "PGRST205"
-        || listResult.error?.code === "42P01"
-        || countResult.error?.code === "PGRST205"
-        || countResult.error?.code === "42P01";
-      if (setupError) {
-        setError("");
-        setNotifications([]);
-        setUnreadCount(0);
-      } else {
-        setError(listResult.error?.message ?? countResult.error?.message ?? "Could not load notifications.");
+  const loadNotifications = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError("");
+
+    const [pageResult, countResult] = await Promise.all([
+      loadNotificationsPage(userId, 50, 0),
+      loadUnreadNotificationCount(userId),
+    ]);
+
+    if (pageResult.error || countResult.error) {
+      if (!silent) {
+        setError(pageResult.error ?? countResult.error ?? "Could not load notifications.");
       }
       setLoading(false);
       return;
     }
 
-    let rows: UserNotification[] = ((listResult.data ?? []) as UserNotification[]).map((item) => ({
-      ...item,
-      actor_name: item.actor_name?.trim() || null,
-      actor_id: item.actor_id ?? null,
-    }));
-
-    const unresolvedActorIds = Array.from(new Set(
-      rows
-        .filter((item) => !item.actor_name && item.actor_id)
-        .map((item) => item.actor_id as string)
-    ));
-    const actorNames = new Map<string, string>();
-    if (unresolvedActorIds.length > 0) {
-      const { data: profileRows, error: profileError } = await supabase
-        .from("profiles")
-        .select("user_id, username, display_name")
-        .in("user_id", unresolvedActorIds);
-      if (!profileError) {
-        for (const profile of (profileRows ?? []) as NotificationProfileRow[]) {
-          actorNames.set(
-            profile.user_id,
-            profile.display_name?.trim() || (profile.username ? `@${profile.username}` : "A reader")
-          );
-        }
+    const rows = pageResult.notifications;
+    if (initializedRef.current) {
+      const fresh = rows.find((item) => !knownIdsRef.current.has(item.id) && !item.read_at);
+      if (fresh) {
+        showToast(fresh);
+        showBrowserNotification(fresh);
       }
     }
-
-    const likeWorkIds = Array.from(new Set(
-      rows
-        .filter((item) => item.notification_type === "like")
-        .map((item) => item.href.match(/^\/works\/([^/?#]+)/)?.[1] ?? null)
-        .filter((id): id is string => Boolean(id))
-    ));
-    const workTitles = new Map<string, string>();
-    if (likeWorkIds.length > 0) {
-      const { data: workRows, error: workError } = await supabase
-        .from("works")
-        .select("id, title")
-        .in("id", likeWorkIds);
-      if (!workError) {
-        for (const work of (workRows ?? []) as Array<{ id: string; title: string }>) {
-          workTitles.set(work.id, work.title);
-        }
-      }
-    }
-
-    rows = rows.map((item) => {
-      const actorName = item.actor_name || (item.actor_id ? actorNames.get(item.actor_id) : null) || null;
-      let message = item.message;
-      if (actorName && item.notification_type === "follow") {
-        message = `${actorName} started following you.`;
-      } else if (actorName && item.notification_type === "like") {
-        const workId = item.href.match(/^\/works\/([^/?#]+)/)?.[1];
-        const workTitle = workId ? workTitles.get(workId) : null;
-        message = workTitle ? `${actorName} liked “${workTitle}”.` : `${actorName} liked your book.`;
-      } else if (actorName && item.notification_type === "review") {
-        message = `${actorName} left feedback on your book.`;
-      }
-      return { ...item, actor_name: actorName, message };
-    });
-
+    for (const row of rows) knownIdsRef.current.add(row.id);
+    initializedRef.current = true;
     setNotifications(rows);
-    setUnreadCount(countResult.count ?? 0);
+    setUnreadCount(countResult.count);
     setLoading(false);
-  }, [userId]);
+  }, [showBrowserNotification, showToast, userId]);
 
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void loadNotifications(), 0);
-    const refreshOnFocus = () => void loadNotifications();
-    const refreshInterval = window.setInterval(() => void loadNotifications(), 60_000);
+    const refreshOnFocus = () => void loadNotifications(true);
+    const refreshInterval = window.setInterval(() => void loadNotifications(true), 60_000);
     window.addEventListener("focus", refreshOnFocus);
     return () => {
       window.clearTimeout(initialLoad);
@@ -149,32 +113,85 @@ export default function NotificationBell({ userId }: { userId: string }) {
     };
   }, [loadNotifications]);
 
-  const markRead = async (notification: UserNotification) => {
-    if (notification.read_at) return true;
+  useEffect(() => {
+    const channel = supabase
+      .channel(`readit-notifications-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          void loadNotifications(true);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [loadNotifications, userId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", closeOnOutsideClick);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closeOnOutsideClick);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+  }, []);
+
+  const markGroupRead = async (group: NotificationGroup) => {
+    const unreadIds = group.items.filter((item) => !item.read_at).map((item) => item.id);
+    if (unreadIds.length === 0) return true;
     const readAt = new Date().toISOString();
-    const { error: updateError } = await supabase.from("notifications")
+    const { error: updateError } = await supabase
+      .from("notifications")
       .update({ read_at: readAt })
-      .eq("id", notification.id)
+      .in("id", unreadIds)
       .eq("user_id", userId);
     if (updateError) {
       setError(updateError.message);
       return false;
     }
-    setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, read_at: readAt } : item));
-    setUnreadCount((current) => Math.max(0, current - 1));
+    setNotifications((current) => current.map((item) => (
+      unreadIds.includes(item.id) ? { ...item, read_at: readAt } : item
+    )));
+    setUnreadCount((current) => Math.max(0, current - unreadIds.length));
     return true;
   };
 
-  const openNotification = async (notification: UserNotification) => {
-    const markedRead = await markRead(notification);
+  const openGroup = async (group: NotificationGroup) => {
+    const markedRead = await markGroupRead(group);
     if (!markedRead) return;
+    if (group.unavailable) {
+      setError("This book is no longer available.");
+      return;
+    }
     setOpen(false);
-    router.push(notification.href);
+    router.push(group.href);
   };
 
   const markAllRead = async () => {
     const readAt = new Date().toISOString();
-    const { error: updateError } = await supabase.from("notifications")
+    const { error: updateError } = await supabase
+      .from("notifications")
       .update({ read_at: readAt })
       .eq("user_id", userId)
       .is("read_at", null);
@@ -186,8 +203,38 @@ export default function NotificationBell({ userId }: { userId: string }) {
     setUnreadCount(0);
   };
 
+  const openToast = async () => {
+    if (!toast) return;
+    const currentToast = toast;
+    setToast(null);
+    if (currentToast.unavailable) return;
+
+    const wasUnread = notifications.some((item) => item.id === currentToast.id && !item.read_at);
+    if (wasUnread) {
+      const readAt = new Date().toISOString();
+      const { error: updateError } = await supabase
+        .from("notifications")
+        .update({ read_at: readAt })
+        .eq("id", currentToast.id)
+        .eq("user_id", userId)
+        .is("read_at", null);
+      if (!updateError) {
+        setNotifications((current) => current.map((item) => (
+          item.id === currentToast.id ? { ...item, read_at: item.read_at ?? readAt } : item
+        )));
+        setUnreadCount((current) => Math.max(0, current - 1));
+      }
+    }
+    router.push(currentToast.href);
+  };
+
+  const groups = useMemo(
+    () => groupNotifications(notifications).slice(0, 12),
+    [notifications],
+  );
+
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
@@ -196,7 +243,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
         title="Notifications"
         onClick={() => {
           setOpen((current) => !current);
-          if (!open) void loadNotifications();
+          if (!open) void loadNotifications(true);
         }}
         className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           open
@@ -219,7 +266,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
         <section
           id="readit-notifications"
           aria-label="Notifications"
-          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,34rem)] w-[min(23rem,90vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1b32]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,36rem)] w-[min(25rem,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1b32]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-2 pb-3">
             <div>
@@ -247,12 +294,21 @@ export default function NotificationBell({ userId }: { userId: string }) {
             </div>
           </div>
 
+          <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-2 py-2.5 text-xs">
+            <Link href="/notifications" onClick={() => setOpen(false)} className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+              View all notifications
+            </Link>
+            <Link href="/notifications#preferences" onClick={() => setOpen(false)} className="font-semibold text-slate-400 transition hover:text-slate-200 hover:underline">
+              Settings
+            </Link>
+          </div>
+
           {error && (
             <p role="alert" className="m-2 rounded-xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-xs text-rose-200">
               {error}
             </p>
           )}
-          {loading && <p className="p-4 text-sm text-slate-400">Loading notifications...</p>}
+          {loading && notifications.length === 0 && <p className="p-4 text-sm text-slate-400">Loading notifications...</p>}
           {!loading && notifications.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-400">
@@ -264,42 +320,74 @@ export default function NotificationBell({ userId }: { userId: string }) {
               <p className="text-sm text-slate-400">You’re all caught up.</p>
             </div>
           )}
-          {!loading && notifications.length > 0 && (
+          {!loading && groups.length > 0 && (
             <ul className="divide-y divide-white/[0.06]">
-              {notifications.map((notification) => {
-                const message = notification.message;
-                return (
-                  <li key={notification.id}>
+              {groups.map((group) => (
+                <li key={group.key}>
                   <button
                     type="button"
-                    onClick={() => void openNotification(notification)}
+                    onClick={() => void openGroup(group)}
                     className={`my-1 block w-full rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.055] ${
-                      notification.read_at ? "" : "bg-blue-500/[0.08]"
+                      group.unreadCount > 0 ? "bg-blue-500/[0.08]" : ""
                     }`}
                   >
                     <span className="flex items-start gap-2.5">
-                      {!notification.read_at && (
+                      {group.unreadCount > 0 && (
                         <span
                           aria-label="Unread"
                           className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.9)]"
                         />
                       )}
                       <span className="min-w-0">
-                        <span className={`block text-sm leading-5 ${notification.read_at ? "text-slate-300" : "font-medium text-white"}`}>
-                          {message}
-                        </span>
-                        <time className="mt-1 block text-xs text-slate-500" dateTime={notification.created_at}>
-                          {new Date(notification.created_at).toLocaleString()}
+                        <NotificationMessage group={group} unread={group.unreadCount > 0} />
+                        {group.unavailable && (
+                          <span className="mt-1 block text-xs font-medium text-amber-300">
+                            This book is no longer available.
+                          </span>
+                        )}
+                        <time
+                          className="mt-1 block text-xs text-slate-500"
+                          dateTime={group.latest.created_at}
+                          title={new Date(group.latest.created_at).toLocaleString()}
+                        >
+                          {formatRelativeTime(group.latest.created_at)}
                         </time>
                       </span>
                     </span>
                   </button>
-                  </li>
-                );
-              })}
+                </li>
+              ))}
             </ul>
           )}
         </section>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-[90] w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-blue-400/25 bg-[#0b1b32]/95 p-4 text-slate-100 shadow-[0_24px_70px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-300">New notification</p>
+          <p className="mt-1.5 text-sm leading-5 text-slate-100">{toast.message}</p>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
+            >
+              Dismiss
+            </button>
+            {!toast.unavailable && (
+              <button
+                type="button"
+                onClick={() => void openToast()}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                View
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

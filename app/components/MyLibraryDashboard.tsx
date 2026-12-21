@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
+import VerifiedBadge from "./VerifiedBadge";
 
 type Book = {
   id: string;
@@ -56,6 +57,7 @@ type LibraryProfile = {
   display_name: string | null;
   username: string;
   avatar_url: string | null;
+  is_verified?: boolean | null;
 };
 
 function dateKey(date: Date) {
@@ -160,7 +162,7 @@ export default function MyLibraryDashboard() {
         followersResult,
         followingResult,
       ] = await Promise.all([
-        supabase.from("profiles").select("display_name, username, avatar_url")
+        supabase.from("profiles").select("display_name, username, avatar_url, is_verified")
           .eq("user_id", currentUserId).maybeSingle(),
         supabase.from("works").select("id, title, author_display, cover_url")
           .eq("status", "published").eq("visibility", "published")
@@ -413,7 +415,10 @@ export default function MyLibraryDashboard() {
                 <p className="text-xs font-semibold text-slate-300">
                   {socialCounts.followers} followers · {socialCounts.following} following
                 </p>
-                <p className="text-xs text-slate-500">{profileName}</p>
+                <p className="inline-flex items-center justify-end gap-1.5 text-xs text-slate-500">
+                  <span>{profileName}</span>
+                  {profile?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+                </p>
               </div>
               <div className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 font-bold text-white ring-2 ring-white/15">
                 {profile?.avatar_url ? (

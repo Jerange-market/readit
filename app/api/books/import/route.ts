@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Could not verify your account. Try again later." }, 500);
   }
   if (!verified) {
-    return jsonResponse({ error: "Verify your email and sign in before adding books to ReadIt." }, 403);
+    return jsonResponse({ error: "This account is not eligible to add books to ReadIt yet." }, 403);
   }
 
   let requestBody: { source?: unknown; external_id?: unknown };
@@ -234,8 +234,8 @@ export async function POST(request: Request) {
   if (importError) {
     console.error("Could not import an external book:", importError.message);
     const normalized = importError.message.toLowerCase();
-    if (normalized.includes("verify your email")) {
-      return jsonResponse({ error: "Verify your email and sign in before adding books to ReadIt." }, 403);
+    if (normalized.includes("verify your email") || normalized.includes("not verified")) {
+      return jsonResponse({ error: "This account is not eligible to add books to ReadIt yet." }, 403);
     }
     if (importError.code === "PGRST202"
       || importError.code === "42883"

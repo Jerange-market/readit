@@ -247,7 +247,9 @@ export default function AuthorDashboard() {
     });
     setSavingBook(false);
     if (saveError) {
-      setError(saveError.message);
+      setError(saveError.message.toLowerCase().includes("verify your email")
+        ? "This account is not eligible to edit a published book yet."
+        : saveError.message);
       return;
     }
 
@@ -273,7 +275,9 @@ export default function AuthorDashboard() {
     });
     setWithdrawingBookId(null);
     if (withdrawError) {
-      setError(withdrawError.message);
+      setError(withdrawError.message.toLowerCase().includes("verify your email")
+        ? "This account is not eligible to withdraw a published book yet."
+        : withdrawError.message);
       return;
     }
     setBooks((current) => current.filter((item) => item.id !== book.id));
@@ -301,7 +305,9 @@ export default function AuthorDashboard() {
                 </svg>
                 Creator space
               </p>
-              <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">{displayName}&apos;s dashboard</h1>
+              <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">
+                {displayName}&apos;s dashboard
+              </h1>
               <p className="mt-2 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-xs font-medium text-slate-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 @{profile?.username}

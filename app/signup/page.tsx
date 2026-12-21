@@ -6,6 +6,7 @@ import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
 import { friendlyAuthError, PRIVACY_VERSION, TERMS_VERSION } from "../authConfig";
 import AuthShell from "../components/AuthShell";
+import { LEGAL_LINKS } from "../lib/legalLinks";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -35,7 +36,7 @@ export default function SignupPage() {
       return;
     }
     if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
-      setErrorMsg("Confirm that you are at least 13 and accept the current Terms of Use and Privacy Notice.");
+      setErrorMsg("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
       return;
     }
 
@@ -229,8 +230,8 @@ export default function SignupPage() {
               />
               <span>
                 I accept the{" "}
-                <Link href="/terms" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-                  Terms of Use
+                <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                  Terms &amp; Conditions
                 </Link>
                 .
               </span>
@@ -244,8 +245,8 @@ export default function SignupPage() {
               />
               <span>
                 I have read and accept the{" "}
-                <Link href="/privacy" className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
-                  Privacy Notice
+                <Link href={LEGAL_LINKS.privacy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
+                  Privacy Policy
                 </Link>
                 .
               </span>

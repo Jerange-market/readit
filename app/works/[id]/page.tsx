@@ -5,8 +5,8 @@ import Image from "next/image";
 import { useParams, usePathname } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Suspense } from "react";
-import { demoBooks } from "../../demoBooks";
 import BookReportForm from "../../components/BookReportForm";
+import VerifiedBadge from "../../components/VerifiedBadge";
 import { supabase } from "../../supabase";
 
 type Work = {
@@ -35,8 +35,6 @@ type Work = {
   imported_by?: string | null;
   cover_source?: string | null;
   cover_attribution?: string | null;
-  demo?: boolean;
-  cover_gradient?: string;
 };
 
 type BookEdition = {
@@ -112,6 +110,7 @@ type ReviewerProfile = {
   user_id: string;
   username: string;
   display_name: string | null;
+  is_verified?: boolean | null;
 };
 
 type SpeechPlayback = "idle" | "playing" | "paused";
@@ -163,6 +162,7 @@ function WorkReaderContent() {
   const [liked, setLiked] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [profiles, setProfiles] = useState<Record<string, ReviewerProfile>>({});
+  const [creatorProfile, setCreatorProfile] = useState<ReviewerProfile | null>(null);
   const [rating, setRating] = useState(5);
   const [reviewBody, setReviewBody] = useState("");
   const [savingReview, setSavingReview] = useState(false);
@@ -244,7 +244,7 @@ function WorkReaderContent() {
     }
     const { data: profileRows, error: profilesError } = await supabase
       .from("profiles")
-      .select("user_id, username, display_name")
+      .select("user_id, username, display_name, is_verified")
       .in("user_id", userIds);
     if (profilesError) {
       if (isActive()) setError(profilesError.message);
@@ -272,38 +272,9 @@ function WorkReaderContent() {
       setEditions([]);
       setWorkAuthors([]);
       setBookLinks([]);
+      setCreatorProfile(null);
       setIsModerator(false);
       setEditingLinkId(null);
-
-      const demoBook = process.env.NODE_ENV === "development"
-        ? demoBooks.find((book) => book.id === workId)
-        : undefined;
-      if (demoBook) {
-        const demoChapterId = `${demoBook.id}-chapter`;
-        setWork({ ...demoBook, uploaded_by: null });
-        setChapters([{ id: demoChapterId, order_index: 1, title: "Preview" }]);
-        setPages([
-          {
-            id: `${demoBook.id}-page-1`,
-            chapter_id: demoChapterId,
-            order_index: 1,
-            content_html: `Welcome to the preview of ${demoBook.title}. ${demoBook.description}`,
-          },
-          {
-            id: `${demoBook.id}-page-2`,
-            chapter_id: demoChapterId,
-            order_index: 2,
-            content_html: "This sample page lets you try the reader layout, page controls, and text settings. This demonstration text is not part of a published book.",
-          },
-        ]);
-        setUserId(null);
-        setVerified(false);
-        setLiked(false);
-        setReviews([]);
-        setProfiles({});
-        setLoaded(true);
-        return;
-      }
 
       const { data: workData, error: workError } = await supabase
         .from("works")
@@ -321,9 +292,25 @@ function WorkReaderContent() {
         setLoaded(true);
         return;
       }
-      setWork(workData as Work);
-      const externalCatalogRecord = (workData as Work).source_type === "external_catalog";
+      const loadedWork = workData as Work;
+      setWork(loadedWork);
+      const externalCatalogRecord = loadedWork.source_type === "external_catalog";
       let pageList: Page[] = [];
+
+      if (!readerMode && loadedWork.uploaded_by) {
+        const { data: creatorData, error: creatorError } = await supabase
+          .from("profiles")
+          .select("user_id, username, display_name, is_verified")
+          .eq("user_id", loadedWork.uploaded_by)
+          .maybeSingle();
+        if (!active) return;
+        if (creatorError) {
+          console.error("Could not load creator profile:", creatorError.message);
+          setCreatorProfile(null);
+        } else {
+          setCreatorProfile(creatorData ? creatorData as ReviewerProfile : null);
+        }
+      }
 
       if (!readerMode) {
         const [editionsResult, authorsResult, linksResult] = await Promise.all([
@@ -382,7 +369,18 @@ function WorkReaderContent() {
       }
       const user = authData.user;
       setUserId(user?.id ?? null);
-      setVerified(Boolean(user?.email_confirmed_at));
+      if (user) {
+        const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+        if (!active) return;
+        if (verificationError) {
+          console.error("Could not check verification status:", verificationError.message);
+          setVerified(false);
+        } else {
+          setVerified(Boolean(isVerified));
+        }
+      } else {
+        setVerified(false);
+      }
 
       if (user && !readerMode) {
         const { data: moderatorData, error: moderatorError } = await supabase.rpc("is_readit_moderator");
@@ -554,7 +552,7 @@ function WorkReaderContent() {
 
   const toggleLike = async () => {
     if (!userId || !verified) {
-      setError("Verify your email and sign in before liking books.");
+      setError("This account is not eligible to like books yet.");
       return;
     }
     if (ownWork) {
@@ -679,7 +677,7 @@ function WorkReaderContent() {
 
   const saveReview = async () => {
     if (!userId || !verified) {
-      setError("Verify your email and sign in before rating or reviewing books.");
+      setError("This account is not eligible to rate or review books yet.");
       return;
     }
     if (ownWork) {
@@ -1341,7 +1339,12 @@ function WorkReaderContent() {
                 <span className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-100/80">ReadIt</span>
                 <div>
                   <p className="font-serif text-3xl font-bold leading-tight text-white/90">{work.title}</p>
-                  {work.author_display && <p className="mt-3 text-sm font-medium text-blue-100/80">{work.author_display}</p>}
+                  {work.author_display && (
+                    <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-blue-100/80">
+                      <span>{work.author_display}</span>
+                      {creatorProfile?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -1351,22 +1354,16 @@ function WorkReaderContent() {
               Cover: {work.cover_attribution}
             </p>
           )}
-          {work.demo ? (
-            <p className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-center text-sm font-medium text-slate-300">
-              Sample book · {work.like_count} sample likes
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={toggleLike}
-              disabled={ownWork}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 font-semibold text-slate-200 transition hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span aria-hidden="true" className={liked ? "text-rose-400" : "text-slate-400"}>{liked ? "♥" : "♡"}</span>
-              {liked ? "Liked" : "Like this book"}
-              <span className="text-sm font-normal text-slate-400">· {work.like_count} likes</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={toggleLike}
+            disabled={ownWork}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 font-semibold text-slate-200 transition hover:border-rose-400/30 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span aria-hidden="true" className={liked ? "text-rose-400" : "text-slate-400"}>{liked ? "♥" : "♡"}</span>
+            {liked ? "Liked" : "Like this book"}
+            <span className="text-sm font-normal text-slate-400">· {work.like_count} likes</span>
+          </button>
         </div>
 
         <div className="flex flex-col">
@@ -1374,7 +1371,7 @@ function WorkReaderContent() {
             <div className="flex flex-wrap items-center gap-2">
               {work.section && (
                 <span className="inline-flex rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium capitalize text-emerald-200">
-                  {work.section === "novels" ? "Community" : work.section === "education" ? "Learning" : work.section === "samples" ? "Sample preview" : work.section}
+                  {work.section === "novels" ? "Community" : work.section === "education" ? "Learning" : work.section}
                 </span>
               )}
               {externalRecord && (
@@ -1384,11 +1381,25 @@ function WorkReaderContent() {
               )}
             </div>
             <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-100 sm:text-4xl">{work.title}</h1>
-            {work.author_display && <p className="mt-2 text-base text-slate-400">by {work.author_display}</p>}
-            {work.demo && <p className="mt-3 text-xs font-medium text-amber-300">Development sample preview</p>}
+            {work.author_display && (
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-base text-slate-400">
+                <span>by</span>
+                {creatorProfile?.username ? (
+                  <Link
+                    href={`/u/${encodeURIComponent(creatorProfile.username)}`}
+                    className="inline-flex items-center gap-1.5 font-medium text-blue-300 transition hover:text-blue-200 hover:underline"
+                  >
+                    <span>{work.author_display}</span>
+                    {creatorProfile.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                  </Link>
+                ) : (
+                  <span>{work.author_display}</span>
+                )}
+              </p>
+            )}
             <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-rose-300">
               <span aria-hidden="true">♥</span>
-              {work.like_count} {work.like_count === 1 ? "like" : "likes"}{work.demo ? " (sample)" : ""}
+              {work.like_count} {work.like_count === 1 ? "like" : "likes"}
             </p>
           </div>
 
@@ -1818,13 +1829,10 @@ function WorkReaderContent() {
           </div>
         </div>
 
-        {work.demo ? (
-          <p className="mt-5 text-sm text-slate-400">This sample is for preview only. Likes, ratings, and reviews are not saved.</p>
-        ) : ownWork ? (
+        {ownWork ? (
           <p className="mt-5 text-sm text-slate-400">Authors cannot like or review their own work.</p>
         ) : userId ? (
           <div className="mt-6 grid gap-3 border-t border-white/10 pt-5">
-            {!verified && <p className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">Verify your email before rating or reviewing.</p>}
             <label className="grid max-w-xs gap-1.5 text-sm font-semibold text-slate-200">
               Your rating
               <select value={rating} onChange={(event) => setRating(Number(event.target.value))}
@@ -1839,7 +1847,7 @@ function WorkReaderContent() {
               <span className="text-xs font-normal text-slate-500">{reviewBody.length}/5,000</span>
             </label>
             <div className="flex gap-3">
-              <button onClick={saveReview} disabled={savingReview || !verified}
+              <button onClick={saveReview} disabled={savingReview}
                 className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 font-semibold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.9)] transition hover:from-blue-500 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-50">
                 {savingReview ? "Saving..." : "Save rating"}
               </button>
@@ -1864,8 +1872,14 @@ function WorkReaderContent() {
                 <li key={review.id} className="border-b border-white/[0.08] pb-4 last:border-0">
                   <div className="flex items-center justify-between gap-3">
                     {profiles[review.user_id]?.username ? (
-                      <Link href={`/u/${profiles[review.user_id].username}`} className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
-                        {profiles[review.user_id]?.display_name || profiles[review.user_id]?.username}
+                      <Link
+                        href={`/u/${encodeURIComponent(profiles[review.user_id].username)}`}
+                        className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
+                      >
+                        <span className="truncate">
+                          {profiles[review.user_id]?.display_name || profiles[review.user_id]?.username}
+                        </span>
+                        {profiles[review.user_id]?.is_verified && <VerifiedBadge className="h-4 w-4" />}
                       </Link>
                     ) : (
                       <span className="font-semibold text-slate-100">Reader</span>
@@ -1882,7 +1896,7 @@ function WorkReaderContent() {
           )}
         </div>
       </section>
-      {!work.demo && <BookReportForm workId={work.id} workTitle={work.title} />}
+      <BookReportForm workId={work.id} workTitle={work.title} />
     </main>
   );
 }

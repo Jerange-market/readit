@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
+import VerifiedBadge from "./VerifiedBadge";
 
 type Profile = {
   user_id: string;
@@ -11,8 +12,9 @@ type Profile = {
   display_name: string | null;
   bio: string | null;
   avatar_url: string | null;
-  background_image_url: string | null;
+  background_image_url?: string | null;
   is_private: boolean;
+  is_verified?: boolean;
 };
 
 type ProfileWork = {
@@ -36,9 +38,15 @@ type ProfileViewProps = {
 
 type ProfileTab = "shelves" | "books";
 
-function isMissingBackgroundColumn(error: { code?: string; message?: string } | null) {
+function isMissingOptionalProfileColumn(error: { code?: string; message?: string } | null) {
   if (!error) return false;
-  return error.code === "42703" || error.message?.toLowerCase().includes("background_image_url") === true;
+  const message = error.message?.toLowerCase() ?? "";
+  return (
+    error.code === "42703"
+    || error.code === "42501"
+    || message.includes("background_image_url")
+    || message.includes("is_verified")
+  );
 }
 
 function BookShelf({
@@ -173,6 +181,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showVerifiedBanner, setShowVerifiedBanner] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const followRequestInFlight = useRef(false);
 
@@ -181,6 +190,23 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
     window.addEventListener("readit-profile-updated", handleProfileUpdated);
     return () => window.removeEventListener("readit-profile-updated", handleProfileUpdated);
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!profile || !viewerId || viewerId !== profile.user_id) {
+        setShowVerifiedBanner(false);
+        return;
+      }
+      const storageKey = `readit-verified-banner:${profile.user_id}`;
+      if (!profile.is_verified) {
+        window.localStorage.removeItem(storageKey);
+        setShowVerifiedBanner(false);
+        return;
+      }
+      setShowVerifiedBanner(window.localStorage.getItem(storageKey) !== "1");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [profile, viewerId]);
 
   useEffect(() => {
     let active = true;
@@ -197,43 +223,53 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         return;
       }
 
+      if (!active) return;
       const currentUserId = authData.user?.id ?? null;
-      if (active) setViewerId(currentUserId);
-      if (active) setVerified(Boolean(authData.user?.email_confirmed_at));
+      setViewerId(currentUserId);
+      if (currentUserId) {
+        const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+        if (!active) return;
+        if (verificationError) {
+          console.error("Could not check verification status:", verificationError.message);
+          setVerified(false);
+        } else {
+          setVerified(Boolean(isVerified));
+        }
+      } else {
+        setVerified(false);
+      }
 
       const baseColumns = "user_id, username, display_name, bio, avatar_url, is_private";
       type ProfileQueryResult = { data: unknown; error: { message: string; code?: string } | null };
+      const loadProfileRow = async (
+        column: "user_id" | "username",
+        value: string,
+      ): Promise<ProfileQueryResult> => {
+        const columnSets = [
+          `${baseColumns}, background_image_url, is_verified`,
+          `${baseColumns}, is_verified`,
+          `${baseColumns}, background_image_url`,
+          baseColumns,
+        ];
+        let result: ProfileQueryResult = { data: null, error: null };
+        for (const columns of columnSets) {
+          result = await supabase
+            .from("profiles")
+            .select(columns)
+            .eq(column, value)
+            .maybeSingle();
+          if (!result.error || !isMissingOptionalProfileColumn(result.error)) return result;
+        }
+        return result;
+      };
+
       let profileResult: ProfileQueryResult;
       if (ownProfile) {
-        if (currentUserId) {
-          profileResult = await supabase
-            .from("profiles")
-            .select(`${baseColumns}, background_image_url`)
-            .eq("user_id", currentUserId)
-            .maybeSingle();
-          if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
-            profileResult = await supabase
-              .from("profiles")
-              .select(baseColumns)
-              .eq("user_id", currentUserId)
-              .maybeSingle();
-          }
-        } else {
-          profileResult = { data: null, error: null };
-        }
+        profileResult = currentUserId
+          ? await loadProfileRow("user_id", currentUserId)
+          : { data: null, error: null };
       } else {
-        profileResult = await supabase
-          .from("profiles")
-          .select(`${baseColumns}, background_image_url`)
-          .eq("username", username ?? "")
-          .maybeSingle();
-        if (profileResult.error && isMissingBackgroundColumn(profileResult.error)) {
-          profileResult = await supabase
-            .from("profiles")
-            .select(baseColumns)
-            .eq("username", username ?? "")
-            .maybeSingle();
-        }
+        profileResult = await loadProfileRow("username", username ?? "");
       }
 
       const { data: profileData, error: profileError } = profileResult;
@@ -333,8 +369,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   }, [ownProfile, reloadToken, username]);
 
   const toggleFollow = async () => {
-    if (!viewerId || !verified || !profile) {
-      setError("Sign in and verify your email to follow readers.");
+    if (!viewerId || !profile) {
       return;
     }
     if (followRequestInFlight.current) return;
@@ -361,7 +396,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
 
   const toggleBlock = async () => {
     if (!viewerId || !verified || !profile) {
-      setError("Sign in and verify your email to block readers.");
+      setError("This account is not eligible to block readers yet.");
       return;
     }
     setError("");
@@ -412,6 +447,10 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         percent_complete: Number(item.percent_complete),
       }]
     : []);
+  const dismissVerifiedBanner = () => {
+    window.localStorage.setItem(`readit-verified-banner:${profile.user_id}`, "1");
+    setShowVerifiedBanner(false);
+  };
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
@@ -470,7 +509,10 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                   {profile.display_name || profile.username}
                 </h1>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-slate-400">@{profile.username}</p>
+                  <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400">
+                    <span>@{profile.username}</span>
+                    {profile.is_verified && <VerifiedBadge className="h-4 w-4" />}
+                  </p>
                   {profile.is_private && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -504,7 +546,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                   {!isBlocked && (
                     <button
                       onClick={toggleFollow}
-                      disabled={!verified || followUpdating}
+                      disabled={followUpdating}
                       className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
                         isFollowing
                           ? "border border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
@@ -569,13 +611,32 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
             </div>
           </dl>
 
-          {!isOwnProfile && viewerId && !verified && (
-            <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3.5 py-2.5 text-sm text-amber-200">
-              Verify your email before following or blocking readers.
-            </p>
-          )}
         </div>
       </section>
+
+      {showVerifiedBanner && isOwnProfile && (
+        <section
+          role="status"
+          className="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-blue-400/25 bg-gradient-to-r from-blue-500/15 via-sky-500/10 to-cyan-400/10 p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-5"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-blue-300/30 bg-blue-500/15 text-blue-200">
+            <VerifiedBadge className="h-6 w-6" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-bold text-white">Your profile is verified</h2>
+            <p className="mt-1 text-sm leading-6 text-slate-300">
+              The blue verified badge now appears beside your name across ReadIt. Thanks for being part of the community.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={dismissVerifiedBanner}
+            className="rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.1] hover:text-white"
+          >
+            Dismiss
+          </button>
+        </section>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
