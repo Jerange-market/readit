@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type AccountStatus = "active" | "suspended" | "banned";
 type AccountRole = "user" | "moderator" | "admin";
@@ -46,13 +46,11 @@ export default function AdminAccountsManager() {
   const [loading, setLoading] = useState(true);
   const [busyUsername, setBusyUsername] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const [error, setError] = useState("");
   const requestId = useRef(0);
 
   const loadProfiles = useCallback(async (searchTerm: string) => {
     const currentRequest = ++requestId.current;
     setLoading(true);
-    setError("");
     const { data, error: listError } = await supabase.rpc("admin_list_profiles", {
       p_search: searchTerm.trim() || null,
     });
@@ -61,9 +59,12 @@ export default function AdminAccountsManager() {
     if (listError) {
       const missingFunction = listError.code === "PGRST202"
         || listError.message.toLowerCase().includes("admin_list_profiles");
-      setError(missingFunction
-        ? "Account management is not available yet. Apply migration 202612200003 in the Supabase SQL Editor, then reload this page."
-        : listError.message);
+      showErrorToast(
+        missingFunction
+          ? "Account management is not available yet. Apply migration 202612200003 in the Supabase SQL Editor, then reload this page."
+          : listError.message,
+        "Could not load accounts.",
+      );
       return;
     }
     setProfiles((data ?? []) as ManagedProfile[]);
@@ -77,7 +78,7 @@ export default function AdminAccountsManager() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError && authError.name !== "AuthSessionMissingError") {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setAuthorized(false);
         setLoading(false);
         return;
@@ -94,9 +95,12 @@ export default function AdminAccountsManager() {
       if (adminError) {
         const missingFunction = adminError.code === "PGRST202"
           || adminError.message.toLowerCase().includes("is_readit_admin");
-        setError(missingFunction
-          ? "Account management requires migration 202612200003. Apply it in the Supabase SQL Editor, then reload this page."
-          : adminError.message);
+        showErrorToast(
+          missingFunction
+            ? "Account management requires migration 202612200003. Apply it in the Supabase SQL Editor, then reload this page."
+            : adminError.message,
+          "Could not verify administrator access.",
+        );
         setAuthorized(false);
         setLoading(false);
         return;
@@ -125,14 +129,13 @@ export default function AdminAccountsManager() {
   const setVerification = async (profile: ManagedProfile, verified: boolean) => {
     if (!verified && !window.confirm(`Remove the verified badge from @${profile.username}?`)) return;
     setBusyUsername(profile.username);
-    setError("");
     const { error: actionError } = await supabase.rpc("admin_set_reader_verification", {
       p_username: profile.username,
       p_verified: verified,
     });
     setBusyUsername(null);
     if (actionError) {
-      setError(actionError.message);
+      showErrorToast(actionError.message, "Could not update this account's verification.");
       return;
     }
     setProfiles((current) => current.map((item) => item.user_id === profile.user_id
@@ -151,14 +154,13 @@ export default function AdminAccountsManager() {
         : `Ban @${profile.username}? Their account will be blocked until an administrator restores it.`;
     if (!window.confirm(confirmation)) return;
     setBusyUsername(profile.username);
-    setError("");
     const { error: actionError } = await supabase.rpc("admin_set_account_status", {
       p_username: profile.username,
       p_status: status,
     });
     setBusyUsername(null);
     if (actionError) {
-      setError(actionError.message);
+      showErrorToast(actionError.message, "Could not update this account's status.");
       return;
     }
     setProfiles((current) => current.map((item) => item.user_id === profile.user_id
@@ -183,20 +185,12 @@ export default function AdminAccountsManager() {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
         <h1 className="text-3xl font-bold text-white">Manage accounts</h1>
-        {error ? (
-          <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">
-            {error}
-          </p>
-        ) : (
-          <p className="mt-4 text-slate-400">
-            Sign in with an administrator account to verify readers, suspend accounts, or ban accounts.
-          </p>
-        )}
-        {!error && (
-          <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">
-            Log in
-          </Link>
-        )}
+        <p className="mt-4 text-slate-400">
+          Sign in with an administrator account to verify readers, suspend accounts, or ban accounts.
+        </p>
+        <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">
+          Log in
+        </Link>
       </main>
     );
   }
@@ -209,6 +203,11 @@ export default function AdminAccountsManager() {
           <h1 className="mt-1 text-3xl font-black tracking-tight text-white">Manage accounts</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
             Verify or unverify readers, suspend an account temporarily, or ban an account. Changes take effect immediately.
+            The blue badge is a ReadIt platform designation, not legal proof of identity.{" "}
+            <Link href="/verification" className="font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
+              Read the verification policy
+            </Link>
+            .
           </p>
         </div>
         <nav aria-label="Other moderation pages" className="flex flex-wrap gap-2">
@@ -241,12 +240,6 @@ export default function AdminAccountsManager() {
         <p className="mt-2 text-xs text-slate-500">
           Suspended and banned accounts are blocked from protected actions. Restore an account to make it active again.
         </p>
-
-        {error && (
-          <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
 
         {loading ? (
           <p role="status" className="py-10 text-center text-sm text-slate-400">Loading accounts...</p>

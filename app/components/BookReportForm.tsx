@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type ReportType = "content" | "copyright";
 
@@ -16,7 +16,7 @@ export default function BookReportForm({
   workTitle: string;
 }) {
   const [userId, setUserId] = useState<string | null>(null);
-  const [verified, setVerified] = useState(false);
+  const [activeAccount, setActiveAccount] = useState(false);
   const [reportType, setReportType] = useState<ReportType>("content");
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("other");
@@ -28,7 +28,6 @@ export default function BookReportForm({
   const [goodFaithConfirmed, setGoodFaithConfirmed] = useState(false);
   const [electronicSignature, setElectronicSignature] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -36,22 +35,22 @@ export default function BookReportForm({
       const { data, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         return;
       }
       setUserId(data.user?.id ?? null);
       if (!data.user) {
-        setVerified(false);
+        setActiveAccount(false);
         return;
       }
-      const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+      const { data: isActive, error: statusError } = await supabase.rpc("is_active_readit_user");
       if (!active) return;
-      if (verificationError) {
-        console.error("Could not check verification status:", verificationError.message);
-        setVerified(false);
+      if (statusError) {
+        console.error("Could not check account status:", statusError.message);
+        setActiveAccount(false);
         return;
       }
-      setVerified(Boolean(isVerified));
+      setActiveAccount(Boolean(isActive));
     };
     void loadUser();
     return () => {
@@ -61,9 +60,12 @@ export default function BookReportForm({
 
   const submitReport = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    if (!userId || !verified) {
-      setError("This account is not eligible to submit reports yet.");
+    if (!userId) {
+      showErrorToast("Sign in to submit reports.");
+      return;
+    }
+    if (!activeAccount) {
+      showErrorToast("Your account must be active to submit reports.");
       return;
     }
 
@@ -83,7 +85,7 @@ export default function BookReportForm({
     });
     setBusy(false);
     if (submitError) {
-      setError(submitError.message);
+      showErrorToast(submitError.message, "Could not submit your report.");
       return;
     }
 
@@ -103,21 +105,17 @@ export default function BookReportForm({
         <button type="button" onClick={() => {
           setReportType("content");
           setOpen(true);
-          setError("");
         }} className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
           Report this book
         </button>
         <button type="button" onClick={() => {
           setReportType("copyright");
           setOpen(true);
-          setError("");
         }} className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white">
           Submit a copyright claim
         </button>
         {userId && <Link href="/reports" className="rounded-xl px-3 py-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">My reports</Link>}
       </div>
-
-      {error && !open && <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
 
       {open && (
         <form onSubmit={submitReport} className="mt-4 grid gap-3 border-t border-white/10 pt-4">
@@ -191,7 +189,6 @@ export default function BookReportForm({
                   className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what is wrong and where moderators can find it." />
               </label>
-              {error && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
               <p className="text-xs text-slate-500">
                 This report is sent to ReadIt moderators and is not shown publicly. The form does not provide legal advice.
               </p>

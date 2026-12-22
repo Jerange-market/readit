@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
-import { showToast } from "../lib/toast";
+import { isActiveReaderAccount } from "../lib/readerEligibility";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type Book = {
   id: string;
@@ -116,8 +117,7 @@ export default function MyLibraryDashboard() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [socialCounts, setSocialCounts] = useState({ followers: 0, following: 0 });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [loadError, setLoadError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [shelfName, setShelfName] = useState("");
   const [shelfSearch, setShelfSearch] = useState("");
@@ -132,13 +132,14 @@ export default function MyLibraryDashboard() {
 
     const loadLibrary = async () => {
       setLoading(true);
-      setError("");
-      setLoadError("");
+      setLoadFailed(false);
 
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        if (authError.name !== "AuthSessionMissingError") setError(authError.message);
+        if (authError.name !== "AuthSessionMissingError") {
+          showErrorToast(authError.message, "Could not check your sign-in state.");
+        }
         setLoading(false);
         return;
       }
@@ -199,8 +200,8 @@ export default function MyLibraryDashboard() {
         || followersResult.error
         || followingResult.error;
       if (queryError) {
-        setError(queryError.message);
-        setLoadError(queryError.message);
+        showErrorToast(queryError.message, "Could not load your library.");
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
@@ -287,14 +288,23 @@ export default function MyLibraryDashboard() {
     if (!userId) return;
     const name = shelfName.trim();
     if (!name) return;
-    setError("");
+
+    const eligibility = await isActiveReaderAccount();
+    if (eligibility.error) {
+      showErrorToast(eligibility.error, "Could not check your account status.");
+      return;
+    }
+    if (!eligibility.active) {
+      showErrorToast("Your account must be active to manage your library.");
+      return;
+    }
 
     const { data, error: createError } = await supabase.from("library_shelves")
       .insert({ user_id: userId, name })
       .select("id, name, created_at, shelf_books(work_id, works(id, title, author_display, cover_url))")
       .single();
     if (createError) {
-      setError(createError.message);
+      showErrorToast(createError.message, "Could not create that shelf.");
       return;
     }
     setShelves((current) => [...current, data as unknown as Shelf]);
@@ -303,13 +313,22 @@ export default function MyLibraryDashboard() {
   };
 
   const addBookToShelf = async (shelfId: string, book: Book) => {
-    setError("");
+    const eligibility = await isActiveReaderAccount();
+    if (eligibility.error) {
+      showErrorToast(eligibility.error, "Could not check your account status.");
+      return;
+    }
+    if (!eligibility.active) {
+      showErrorToast("Your account must be active to manage your library.");
+      return;
+    }
+
     const { error: addError } = await supabase.from("shelf_books").insert({
       shelf_id: shelfId,
       work_id: book.id,
     });
     if (addError) {
-      setError(addError.message);
+      showErrorToast(addError.message, "Could not add this book to your shelf.");
       return;
     }
     setShelves((current) => current.map((shelf) => shelf.id === shelfId
@@ -322,7 +341,7 @@ export default function MyLibraryDashboard() {
     const { error: removeError } = await supabase.from("shelf_books")
       .delete().eq("shelf_id", shelfId).eq("work_id", bookId);
     if (removeError) {
-      setError(removeError.message);
+      showErrorToast(removeError.message, "Could not remove this book from your shelf.");
       return;
     }
     setShelves((current) => current.map((shelf) => shelf.id === shelfId
@@ -334,7 +353,7 @@ export default function MyLibraryDashboard() {
     const { error: deleteError } = await supabase.from("saved_quotes")
       .delete().eq("id", quoteId).eq("user_id", userId);
     if (deleteError) {
-      setError(deleteError.message);
+      showErrorToast(deleteError.message, "Could not delete this quote.");
       return;
     }
     setQuotes((current) => current.filter((quote) => quote.id !== quoteId));
@@ -351,18 +370,18 @@ export default function MyLibraryDashboard() {
     );
   }
 
-  if (loadError) {
+  if (loadFailed) {
     return (
       <main className="grid min-h-[75vh] place-items-center px-4 py-10 text-slate-100">
         <section className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-500/10 text-rose-300">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-300">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 8v5M12 16.5v.01" />
             </svg>
           </span>
           <h1 className="mt-4 text-xl font-bold text-white">Your library could not load</h1>
-          <p role="alert" className="mt-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{loadError}</p>
+          <p className="mt-3 text-sm leading-6 text-slate-400">We could not load your library right now. Check your connection and try again.</p>
           <button
             type="button"
             onClick={() => setLoadAttempt((attempt) => attempt + 1)}
@@ -387,7 +406,6 @@ export default function MyLibraryDashboard() {
           </span>
           <h1 className="mt-5 text-2xl font-black tracking-tight text-white">Your library is waiting</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your reading progress, shelves, saved quotes, and activity.</p>
-          {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
           <Link href="/login" className="mt-6 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
             Log in
           </Link>
@@ -445,12 +463,6 @@ export default function MyLibraryDashboard() {
         </nav>
 
         <div className="space-y-7 p-4 sm:p-7">
-          {error && (
-            <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-              {error}
-            </p>
-          )}
-
           <section aria-label="Reading statistics" className="grid gap-4 sm:grid-cols-3">
             <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
               <div className="flex items-start justify-between gap-3">

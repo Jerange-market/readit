@@ -19,7 +19,7 @@ import {
   type ReaderPreferences,
 } from "../lib/appPreferences";
 import { LEGAL_LINKS } from "../lib/legalLinks";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 import {
   BROWSER_NOTIFICATION_STORAGE_KEY,
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -202,19 +202,6 @@ function switchButtonClass(enabled: boolean) {
   }`;
 }
 
-function Alert({ tone, children }: { tone: "error" | "success" | "warning"; children: ReactNode }) {
-  const classes = tone === "error"
-    ? "border-rose-400/20 bg-rose-500/10 text-rose-200"
-    : tone === "warning"
-      ? "border-amber-400/20 bg-amber-400/10 text-amber-200"
-      : "border-emerald-400/20 bg-emerald-500/10 text-emerald-200";
-  return (
-    <p role={tone === "error" ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${classes}`}>
-      {children}
-    </p>
-  );
-}
-
 function LoadingRow({ label }: { label: string }) {
   return (
     <p role="status" className="flex items-center gap-2.5 text-sm text-slate-400">
@@ -333,32 +320,26 @@ export default function SettingsCenter() {
   const [profile, setProfile] = useState<SettingsProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
-  const [accountError, setAccountError] = useState("");
 
   const [privacySaving, setPrivacySaving] = useState(false);
-  const [privacyError, setPrivacyError] = useState("");
   const [blockedAccounts, setBlockedAccounts] = useState<BlockedAccount[]>([]);
   const [blockedLoading, setBlockedLoading] = useState(false);
-  const [blockedError, setBlockedError] = useState("");
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [preferencesNeedMigration, setPreferencesNeedMigration] = useState(false);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [preferencesError, setPreferencesError] = useState("");
   const [savingPreference, setSavingPreference] = useState<string | null>(null);
 
   const [browserSupported, setBrowserSupported] = useState<boolean | null>(null);
   const [browserPermission, setBrowserPermission] = useState<NotificationPermission>("default");
   const [browserEnabled, setBrowserEnabled] = useState(false);
-  const [browserError, setBrowserError] = useState("");
 
   const [readerPreferences, setReaderPreferences] = useState<ReaderPreferences>(DEFAULT_READER_PREFERENCES);
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(DEFAULT_APP_PREFERENCES);
   const [localPreferencesReady, setLocalPreferencesReady] = useState(false);
 
   const [resetSending, setResetSending] = useState(false);
-  const [securityError, setSecurityError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(null);
 
@@ -389,7 +370,7 @@ export default function SettingsCenter() {
       if (!active) return;
       setProfileLoading(false);
       if (result.error) {
-        setAccountError(result.error.message);
+        showErrorToast(result.error.message, "Could not load your account profile.");
         return;
       }
       if (!result.data) {
@@ -442,7 +423,7 @@ export default function SettingsCenter() {
         || rpcErrorMessage.includes("list_my_blocked_accounts")
         || rpcErrorMessage.includes("schema cache");
       if (!rpcMissing) {
-        setBlockedError(rpcResult.error.message);
+        showErrorToast(rpcResult.error.message, "Could not load your blocked accounts.");
         setBlockedLoading(false);
         return;
       }
@@ -456,7 +437,7 @@ export default function SettingsCenter() {
 
       if (!active) return;
       if (blockError) {
-        setBlockedError(blockError.message);
+        showErrorToast(blockError.message, "Could not load your blocked accounts.");
         setBlockedLoading(false);
         return;
       }
@@ -497,7 +478,7 @@ export default function SettingsCenter() {
 
       if (!active) return;
       if (profilesError) {
-        setBlockedError(profilesError.message);
+        showErrorToast(profilesError.message, "Could not load your blocked accounts.");
         setBlockedLoading(false);
         return;
       }
@@ -527,21 +508,26 @@ export default function SettingsCenter() {
       if (!active) return;
       setNotificationsLoading(false);
       if (result.error) {
-        setPreferencesError(result.error);
+        showErrorToast(result.error, "Could not load your notification preferences.");
         return;
       }
       setPreferences(result.preferences);
       setPreferencesNeedMigration(result.needsMigration);
+      if (result.needsMigration) {
+        showToast(
+          "Notification preferences need the database update in 202612210001_notification_experience.sql. Apply it in the Supabase SQL Editor to save these toggles.",
+          { tone: "error" },
+        );
+      }
     };
 
     const init = async () => {
       setAuthLoading(true);
-      setAccountError("");
       try {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (!active) return;
         if (authError) {
-          setAccountError(authError.message);
+          showErrorToast(authError.message, "Could not check your sign-in state.");
           setAuthLoading(false);
           return;
         }
@@ -556,7 +542,10 @@ export default function SettingsCenter() {
         ]);
       } catch (authFailure) {
         if (!active) return;
-        setAccountError(authFailure instanceof Error ? authFailure.message : "Could not load your account settings.");
+        showErrorToast(
+          authFailure instanceof Error ? authFailure.message : "",
+          "Could not load your account settings.",
+        );
         setAuthLoading(false);
       }
     };
@@ -615,12 +604,11 @@ export default function SettingsCenter() {
     const next = { ...preferences, [key]: !preferences[key] };
     setPreferences(next);
     setSavingPreference(key);
-    setPreferencesError("");
     const { error: saveError } = await saveNotificationPreferences(user.id, next);
     setSavingPreference(null);
     if (saveError) {
       setPreferences(previous);
-      setPreferencesError(saveError);
+      showErrorToast(saveError, "Could not save your notification preferences.");
       return;
     }
     showToast("Notification preferences saved.");
@@ -628,7 +616,6 @@ export default function SettingsCenter() {
 
   const toggleBrowserNotifications = async () => {
     if (!browserSupported) return;
-    setBrowserError("");
     if (browserEnabled) {
       window.localStorage.setItem(BROWSER_NOTIFICATION_STORAGE_KEY, "0");
       setBrowserEnabled(false);
@@ -641,7 +628,7 @@ export default function SettingsCenter() {
     }
     setBrowserPermission(permission);
     if (permission !== "granted") {
-      setBrowserError("Browser notifications are blocked. Allow notifications for this site in your browser settings.");
+      showErrorToast("Browser notifications are blocked. Allow notifications for this site in your browser settings.");
       return;
     }
     window.localStorage.setItem(BROWSER_NOTIFICATION_STORAGE_KEY, "1");
@@ -655,7 +642,6 @@ export default function SettingsCenter() {
     const previousPrivate = profile.is_private;
     setProfile((current) => current ? { ...current, is_private: nextPrivate } : current);
     setPrivacySaving(true);
-    setPrivacyError("");
     const { error: saveError } = await supabase
       .from("profiles")
       .update({ is_private: nextPrivate, updated_at: new Date().toISOString() })
@@ -663,7 +649,7 @@ export default function SettingsCenter() {
     setPrivacySaving(false);
     if (saveError) {
       setProfile((current) => current ? { ...current, is_private: previousPrivate } : current);
-      setPrivacyError(saveError.message);
+      showErrorToast(saveError.message, "Could not update your privacy setting.");
       return;
     }
     window.dispatchEvent(new Event("readit-profile-updated"));
@@ -673,7 +659,6 @@ export default function SettingsCenter() {
   const unblockAccount = async (block: BlockedAccount) => {
     if (!user || unblockingId) return;
     setUnblockingId(block.id);
-    setBlockedError("");
     const { error: unblockError } = await supabase
       .from("blocks")
       .delete()
@@ -681,7 +666,7 @@ export default function SettingsCenter() {
       .eq("blocker_id", user.id);
     setUnblockingId(null);
     if (unblockError) {
-      setBlockedError(unblockError.message);
+      showErrorToast(unblockError.message, "Could not unblock this account.");
       return;
     }
     setBlockedAccounts((current) => current.filter((item) => item.id !== block.id));
@@ -691,22 +676,24 @@ export default function SettingsCenter() {
   const sendPasswordReset = async () => {
     if (!user || resetSending) return;
     if (!user.email) {
-      setSecurityError("Your account does not have an email address available.");
+      showErrorToast("Your account does not have an email address available.");
       return;
     }
     setResetSending(true);
-    setSecurityError("");
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(user.email, {
         redirectTo: authRedirectUrl("/reset-password"),
       });
       if (resetError) {
-        setSecurityError(resetError.message);
+        showErrorToast(resetError.message, "Could not send a password reset link.");
         return;
       }
       showToast(`Password reset link sent to ${user.email}.`);
     } catch (resetFailure) {
-      setSecurityError(resetFailure instanceof Error ? resetFailure.message : "Could not send a password reset link.");
+      showErrorToast(
+        resetFailure instanceof Error ? resetFailure.message : "",
+        "Could not send a password reset link.",
+      );
     } finally {
       setResetSending(false);
     }
@@ -715,11 +702,10 @@ export default function SettingsCenter() {
   const signOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
-    setSecurityError("");
     const { error: signOutError } = await supabase.auth.signOut();
     setSigningOut(false);
     if (signOutError) {
-      setSecurityError(signOutError.message);
+      showErrorToast(signOutError.message, "Could not log out.");
       return;
     }
     setUser(null);
@@ -817,7 +803,6 @@ export default function SettingsCenter() {
               <SignedOutPrompt message="Sign in to manage your profile, notifications, privacy, and security." />
             ) : (
               <div className="space-y-4">
-                {accountError && <Alert tone="error">{accountError}</Alert>}
                 <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-center">
                   <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 text-2xl font-black text-white ring-2 ring-white/10">
                     <span>{initial}</span>
@@ -853,7 +838,7 @@ export default function SettingsCenter() {
                         : "border-white/10 bg-white/[0.04] text-slate-300"
                     }`}
                   >
-                    {profileLoading ? "Loading..." : profile?.is_verified ? "Verified reader" : "Active reader"}
+                    {profileLoading ? "Loading..." : profile?.is_verified ? "ReadIt verified account" : "Active reader"}
                   </span>
                 </div>
 
@@ -1011,12 +996,6 @@ export default function SettingsCenter() {
             ) : (
               <div className="space-y-4">
                 {notificationsLoading && <LoadingRow label="Loading notification preferences..." />}
-                {preferencesNeedMigration && (
-                  <Alert tone="warning">
-                    Notification preferences need the database update in <span className="font-semibold">202612210001_notification_experience.sql</span>. Apply it in the Supabase SQL Editor to save these toggles.
-                  </Alert>
-                )}
-                {preferencesError && <Alert tone="error">{preferencesError}</Alert>}
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   {([
@@ -1078,8 +1057,6 @@ export default function SettingsCenter() {
                   </button>
                 </div>
 
-                {browserError && <Alert tone="error">{browserError}</Alert>}
-
                 <Link
                   href="/notifications"
                   className="inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
@@ -1102,8 +1079,6 @@ export default function SettingsCenter() {
               <SignedOutPrompt message="Sign in to manage profile visibility and blocked accounts." />
             ) : (
               <div className="space-y-5">
-                {privacyError && <Alert tone="error">{privacyError}</Alert>}
-
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                   <div>
                     <p className="text-sm font-semibold text-white">Private profile</p>
@@ -1145,8 +1120,6 @@ export default function SettingsCenter() {
                       </span>
                     )}
                   </div>
-
-                  {blockedError && <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{blockedError}</p>}
 
                   {blockedLoading ? (
                     <p role="status" className="mt-3 flex items-center gap-2 text-sm text-slate-400">
@@ -1213,8 +1186,6 @@ export default function SettingsCenter() {
               <SignedOutPrompt message="Sign in to manage your password and account session." />
             ) : (
               <div className="space-y-4">
-                {securityError && <Alert tone="error">{securityError}</Alert>}
-
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
                   <div>
                     <p className="text-sm font-semibold text-white">Password</p>

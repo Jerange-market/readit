@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import type { ExternalAuthorDetail, ExternalAuthorWork } from "../../../lib/bookCatalogTypes";
+import { showErrorToast } from "../../../lib/toast";
 
 function AuthorPageContent() {
   const params = useParams<{ source: string; externalId: string }>();
@@ -32,7 +33,9 @@ function AuthorPageContent() {
         if (active) setAuthor(payload.author);
       } catch (loadError) {
         if (active) {
-          setError(loadError instanceof Error ? loadError.message : "Could not load this author.");
+          const message = loadError instanceof Error ? loadError.message : "Could not load this author.";
+          setError(message);
+          showErrorToast(message, "Could not load this author.");
         }
       } finally {
         if (active) setLoading(false);
@@ -58,7 +61,7 @@ function AuthorPageContent() {
   if (error || !author) {
     return (
       <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-8">
-        <p role="alert" className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-5 text-sm text-rose-200">
+        <p className="text-sm leading-7 text-slate-300">
           {error || "This author could not be found."}
         </p>
         <Link href="/search?tab=authors" className="mt-5 inline-flex rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500">

@@ -1,24 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
+import ConfirmDialog from "./ConfirmDialog";
 import { LEGAL_LINKS } from "../lib/legalLinks";
-import { showToast } from "../lib/toast";
+import {
+  UPLOAD_AGREEMENT_VERSION,
+  isPublishedUploadStatus,
+  scanStatusLabel,
+  uploadStatusLabel,
+} from "../lib/publishing";
+import { showErrorToast, showToast } from "../lib/toast";
 import { MAXIMUM_BOOK_FILE_BYTES, MAXIMUM_BOOK_FILE_SIZE_LABEL } from "../lib/uploadLimits";
 
 type OwnUpload = {
   id: string;
   title: string;
-  status: "pending" | "approved" | "rejected";
-  scan_status: "quarantined" | "clean" | "malicious" | "skipped";
+  status: string;
+  scan_status: string;
   reviewer_note: string | null;
   resulting_work_id: string | null;
   created_at: string;
+  quarantine_reason?: string | null;
+  scan_reason?: string | null;
+  parsed_page_count?: number;
+  parsed_chapter_count?: number;
+  published_at?: string | null;
 };
 
-const agreementVersion = "readit-upload-v2";
 const formatByExtension = {
   txt: { format: "txt", mimeType: "text/plain" },
   pdf: { format: "pdf", mimeType: "application/pdf" },
@@ -28,9 +40,31 @@ const formatByExtension = {
   },
 } as const;
 
+const UPLOAD_COLUMNS = [
+  "id", "title", "status", "scan_status", "reviewer_note", "resulting_work_id",
+  "created_at", "quarantine_reason", "scan_reason", "parsed_page_count",
+  "parsed_chapter_count", "published_at",
+].join(", ");
+
+function showUploadError(message: string, fallback = "Could not complete this upload. Please try again.") {
+  showErrorToast(message, fallback);
+}
+
+function uploadTone(status: string) {
+  if (isPublishedUploadStatus(status)) return "border-emerald-400/20 bg-emerald-500/10 text-emerald-200";
+  if (status === "ready") return "border-cyan-400/25 bg-cyan-500/10 text-cyan-200";
+  if (status === "draft" || status === "scanning") return "border-blue-400/20 bg-blue-500/10 text-blue-200";
+  if (status === "rejected" || status === "blocked" || status === "quarantined") {
+    return "border-rose-400/20 bg-rose-500/10 text-rose-200";
+  }
+  return "border-amber-400/20 bg-amber-400/10 text-amber-200";
+}
+
 export default function UploadSubmissionForm() {
+  const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [canUpload, setCanUpload] = useState(false);
+  const [uploadBlockedReason, setUploadBlockedReason] = useState<string | null>(null);
   const [uploads, setUploads] = useState<OwnUpload[]>([]);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -44,55 +78,59 @@ export default function UploadSubmissionForm() {
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
-
-  const showUploadError = (message: string) => {
-    const normalized = message.trim();
-    if (!normalized) return;
-    if (/row-level security policy/i.test(normalized)) {
-      showToast("Upload blocked by database permissions. Apply the latest Supabase migration.", { tone: "error" });
-      return;
-    }
-    showToast(normalized, { tone: "error" });
-  };
-
-  const loadUploads = async (id: string) => {
-    const { data, error: uploadsError } = await supabase
-      .from("uploads")
-      .select("id, title, status, scan_status, reviewer_note, resulting_work_id, created_at")
-      .eq("user_id", id)
-      .order("created_at", { ascending: false });
-    if (uploadsError) {
-      showUploadError(uploadsError.message);
-      return;
-    }
-    setUploads((data ?? []) as OwnUpload[]);
-  };
+  const [validatingId, setValidatingId] = useState<string | null>(null);
+  const [reformattingId, setReformattingId] = useState<string | null>(null);
+  const [bulkReformatOpen, setBulkReformatOpen] = useState(false);
+  const [bulkReformatting, setBulkReformatting] = useState(false);
 
   useEffect(() => {
     let active = true;
     const loadUser = async () => {
-      const { data, error: authError } = await supabase.auth.getUser();
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (!active) return;
-      if (authError) {
-        showUploadError(authError.message);
+      if (sessionError) {
+        showErrorToast(sessionError.message, "Could not check your sign-in state.");
         setLoading(false);
         return;
       }
-      if (!data.user) {
+      if (!sessionData.session) {
+        setLoading(false);
+        return;
+      }
+      const { data, error: authError } = await supabase.auth.getUser();
+      if (!active) return;
+      if (authError || !data.user) {
+        showErrorToast(authError?.message ?? "", "Could not check your sign-in state.");
         setLoading(false);
         return;
       }
       setUserId(data.user.id);
-      const { data: isActive, error: eligibilityError } = await supabase.rpc("is_active_readit_user");
+      const { data: canCreateUpload, error: eligibilityError } = await supabase.rpc(
+        "is_confirmed_active_readit_user",
+      );
       if (!active) return;
       if (eligibilityError) {
         console.error("Could not check upload eligibility:", eligibilityError.message);
         setCanUpload(false);
+        setUploadBlockedReason("Uploading is temporarily unavailable. Please try again later.");
+      } else if (!canCreateUpload) {
+        setCanUpload(false);
+        setUploadBlockedReason("Your account must be active and your email address confirmed before you can upload.");
       } else {
-        setCanUpload(Boolean(isActive));
+        setCanUpload(true);
+        setUploadBlockedReason(null);
       }
-      await loadUploads(data.user.id);
+      const { data: uploadData, error: uploadsError } = await supabase
+        .from("uploads")
+        .select(UPLOAD_COLUMNS)
+        .eq("user_id", data.user.id)
+        .order("created_at", { ascending: false });
+      if (!active) return;
+      if (uploadsError) {
+        showErrorToast(uploadsError.message, "Could not load your submissions.");
+      } else {
+        setUploads((uploadData ?? []) as unknown as OwnUpload[]);
+      }
       if (active) setLoading(false);
     };
     void loadUser();
@@ -101,62 +139,113 @@ export default function UploadSubmissionForm() {
     };
   }, []);
 
-  const publishUpload = async (upload: OwnUpload) => {
-    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !sessionData.session) {
-      throw new Error(sessionError?.message ?? "Your session expired. Sign in again.");
-    }
-
-    let response: Response;
+  const validateUpload = async (upload: OwnUpload) => {
+    if (validatingId) return;
+    setValidatingId(upload.id);
     try {
-      response = await fetch("/api/publish-upload", {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error("Your session expired. Sign in again.");
+      const response = await fetch(`/api/uploads/${upload.id}/validate`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${sessionData.session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ upload_id: upload.id }),
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
       });
-    } catch (requestError) {
-      throw new Error(requestError instanceof Error
-        ? requestError.message
-        : "Could not contact the publishing service.");
-    }
-
-    let result: { work_id?: unknown; error?: unknown } = {};
-    try {
-      result = await response.json() as typeof result;
-    } catch {
-      // Keep the fallback error below when the service returns non-JSON.
-    }
-    if (!response.ok || typeof result.work_id !== "string") {
-      throw new Error(typeof result.error === "string" ? result.error : "Could not publish this book.");
-    }
-    return result.work_id;
-  };
-
-  const markPublished = (uploadId: string, workId: string) => {
-    setUploads((current) => current.map((item) => item.id === uploadId
-      ? {
-        ...item,
-        status: "approved",
-        scan_status: "skipped",
-        reviewer_note: null,
-        resulting_work_id: workId,
+      const result = await response.json() as {
+        status?: string;
+        scan_status?: string;
+        reason?: string | null;
+        review_url?: string;
+        error?: string;
+      };
+      if (response.status === 202) {
+        showToast("Validation is already running. Opening the review page...", { tone: "info" });
+        router.push(`/uploads/${upload.id}/review`);
+        return;
       }
-      : item));
+      if (!response.ok) {
+        throw new Error(result.error || "Could not validate this upload.");
+      }
+      setUploads((current) => current.map((item) => item.id === upload.id
+        ? {
+            ...item,
+            status: result.status ?? item.status,
+            scan_status: result.scan_status ?? item.scan_status,
+            quarantine_reason: result.reason ?? item.quarantine_reason,
+          }
+        : item));
+      showToast(
+        result.status === "ready"
+          ? "File validated. Complete the final review to publish it."
+          : result.reason || "Validation finished. Review the result.",
+        { tone: result.status === "ready" ? "success" : "info" },
+      );
+      router.push(result.review_url || `/uploads/${upload.id}/review`);
+    } catch (error) {
+      showUploadError(error instanceof Error ? error.message : "", "Could not validate this upload.");
+    } finally {
+      setValidatingId(null);
+    }
   };
 
-  const publishExistingUpload = async (upload: OwnUpload) => {
-    setPublishingId(upload.id);
+  const reformatUpload = async (upload: OwnUpload) => {
+    if (reformattingId) return;
+    setReformattingId(upload.id);
     try {
-      const workId = await publishUpload(upload);
-      markPublished(upload.id, workId);
-      showToast(`“${upload.title}” is live. Anyone can read it now.`);
-    } catch (publishError) {
-      showUploadError(publishError instanceof Error ? publishError.message : "Could not publish this book.");
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error("Your session expired. Sign in again.");
+      const response = await fetch(`/api/uploads/${upload.id}/republish`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Could not reformat this book.");
+      showToast(`“${upload.title}” was reformatted into readable chapters and pages.`);
+    } catch (error) {
+      showUploadError(error instanceof Error ? error.message : "", "Could not reformat this book.");
     } finally {
-      setPublishingId(null);
+      setReformattingId(null);
+    }
+  };
+
+  const reformatAllPublishedUploads = async () => {
+    if (bulkReformatting) return;
+    const candidates = uploads.filter((upload) => isPublishedUploadStatus(upload.status) && upload.resulting_work_id);
+    if (candidates.length === 0) {
+      setBulkReformatOpen(false);
+      showToast("There are no published books to reformat.", { tone: "info" });
+      return;
+    }
+
+    setBulkReformatting(true);
+    let reformattedCount = 0;
+    let failedCount = 0;
+    for (const upload of candidates) {
+      setReformattingId(upload.id);
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !sessionData.session) throw new Error("Your session expired. Sign in again.");
+        const response = await fetch(`/api/uploads/${upload.id}/republish`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        });
+        if (!response.ok) throw new Error("Reformat failed");
+        reformattedCount += 1;
+      } catch (error) {
+        failedCount += 1;
+        console.error(`Could not reformat “${upload.title}”:`, error);
+      }
+    }
+    setReformattingId(null);
+    setBulkReformatting(false);
+    setBulkReformatOpen(false);
+    if (reformattedCount > 0 && failedCount === 0) {
+      showToast(`${reformattedCount} published ${reformattedCount === 1 ? "book was" : "books were"} reformatted.`);
+    } else if (reformattedCount > 0) {
+      showToast(
+        `${reformattedCount} ${reformattedCount === 1 ? "book was" : "books were"} reformatted; ${failedCount} could not be rebuilt.`,
+        { tone: "error" },
+      );
+    } else {
+      showToast("No books could be reformatted. Check that each original file is still available.", { tone: "error" });
     }
   };
 
@@ -164,7 +253,7 @@ export default function UploadSubmissionForm() {
     event.preventDefault();
 
     if (!userId || !canUpload) {
-      showUploadError("Sign in with an active account to publish books.");
+      showUploadError("Sign in with an active account to upload books.");
       return;
     }
     if (!title.trim() || !rightsHolder.trim()) {
@@ -215,8 +304,24 @@ export default function UploadSubmissionForm() {
       showUploadError("Confirm that you own the rights and accept the Content Policy.");
       return;
     }
+    if (!crypto.subtle) {
+      showUploadError("This browser cannot securely verify the book file. Please update your browser and try again.");
+      return;
+    }
 
     setSubmitting(true);
+    let fileSha256: string;
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      fileSha256 = Array.from(
+        new Uint8Array(digest),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+    } catch {
+      setSubmitting(false);
+      showUploadError("Could not verify the book file. Please try again.");
+      return;
+    }
     const uploadPath = `${userId}/${crypto.randomUUID()}.${extension}`;
     const { error: storageError } = await supabase.storage
       .from("book-uploads")
@@ -260,10 +365,16 @@ export default function UploadSubmissionForm() {
         cover_path: coverPath,
         cover_mime_type: coverFile?.type ?? null,
         file_format: fileFormat.format,
+        file_sha256: fileSha256,
+        original_file_name: file.name,
+        mime_type: fileFormat.mimeType,
+        file_size_bytes: file.size,
+        status: "draft",
+        scan_status: "pending",
         rights_confirmed: true,
-        agreement_version: agreementVersion,
+        agreement_version: UPLOAD_AGREEMENT_VERSION,
       })
-      .select("id, title, status, scan_status, reviewer_note, resulting_work_id, created_at")
+      .select(UPLOAD_COLUMNS)
       .single();
 
     if (insertError) {
@@ -280,7 +391,7 @@ export default function UploadSubmissionForm() {
       return;
     }
 
-    const insertedUpload = upload as OwnUpload;
+    const insertedUpload = upload as unknown as OwnUpload;
     setUploads((current) => [insertedUpload, ...current]);
     setTitle("");
     setAuthor("");
@@ -294,12 +405,24 @@ export default function UploadSubmissionForm() {
     setCoverInputKey((current) => current + 1);
 
     try {
-      const workId = await publishUpload(insertedUpload);
-      markPublished(insertedUpload.id, workId);
-      showToast(`“${insertedUpload.title}” is live. Anyone can read it now.`);
-    } catch (publishError) {
-      console.error("Uploaded book could not be published:", publishError);
-      showUploadError("The file uploaded, but publishing failed. Use “Publish now” below to retry.");
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error("Your session expired. Sign in again.");
+      const response = await fetch(`/api/uploads/${insertedUpload.id}/validate`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok && response.status !== 202) {
+        throw new Error(result.error || "The file was saved but could not be validated.");
+      }
+      showToast("File uploaded. Opening the final review page...");
+      router.push(`/uploads/${insertedUpload.id}/review`);
+    } catch (validationError) {
+      console.error("Uploaded book could not be validated:", validationError);
+      showUploadError(
+        validationError instanceof Error ? validationError.message : "",
+        "The file was saved as a draft. Retry validation from My submissions.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -326,7 +449,7 @@ export default function UploadSubmissionForm() {
             </svg>
           </span>
           <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Upload a book</h1>
-          <p className="mt-3 text-slate-400">Log in to publish your work.</p>
+          <p className="mt-3 text-slate-400">Log in to upload and publish your work.</p>
           <Link
             href="/login"
             className="mt-5 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
@@ -340,12 +463,13 @@ export default function UploadSubmissionForm() {
 
   const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
   const fileInputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-3 text-sm text-slate-300 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
+  const reformatCandidates = uploads.filter((upload) => isPublishedUploadStatus(upload.status) && upload.resulting_work_id);
 
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-slate-100 sm:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <span className="rounded-full border border-orange-400/20 bg-orange-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-200">
-          Upload a book
+          Upload &amp; final review
         </span>
       </div>
 
@@ -359,7 +483,9 @@ export default function UploadSubmissionForm() {
             Creator pipeline
           </p>
           <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-4xl">Upload a book</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-300">Books are published as soon as the file is validated. There is no review queue.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-300">
+            Your file is saved as a private draft, validated and formatted, then you review the details and publish it.
+          </p>
           <p className="mt-1.5 text-sm text-slate-400">
             Review our{" "}
             <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
@@ -373,10 +499,16 @@ export default function UploadSubmissionForm() {
             <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
               Content Policy
             </Link>{" "}
-            before publishing.
+            before uploading.
           </p>
         </div>
       </header>
+
+      {uploadBlockedReason && (
+        <p role="status" className="mb-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.08] p-4 text-sm leading-6 text-amber-100">
+          {uploadBlockedReason}
+        </p>
+      )}
 
       <form
         onSubmit={submitUpload}
@@ -444,7 +576,7 @@ export default function UploadSubmissionForm() {
               className={fileInputClass}
             />
             <span className="text-xs font-normal leading-5 text-slate-500">
-              Upload a JPG, PNG, or WebP cover image up to 3 MB.
+              Upload a JPG, PNG, or WebP cover image up to 3 MB. You can replace it during final review.
             </span>
           </label>
           <label className="grid gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-sm font-semibold text-slate-200">
@@ -458,7 +590,7 @@ export default function UploadSubmissionForm() {
               className={fileInputClass}
             />
             <span className="text-xs font-normal leading-5 text-slate-500">
-              TXT, PDF, or DOCX; maximum {MAXIMUM_BOOK_FILE_SIZE_LABEL}. Your book is published after the text is validated.
+              TXT, PDF, or DOCX; maximum {MAXIMUM_BOOK_FILE_SIZE_LABEL}. The file stays private until you publish.
             </span>
           </label>
         </fieldset>
@@ -487,7 +619,7 @@ export default function UploadSubmissionForm() {
               <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-200">
                 ReadIt Content Policy
               </Link>{" "}
-              and understand the book will be published publicly.
+              and understand the book will be public after final review.
             </span>
           </label>
         </div>
@@ -501,7 +633,7 @@ export default function UploadSubmissionForm() {
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
             </svg>
-            {submitting ? "Publishing..." : "Publish book"}
+            {submitting ? "Uploading..." : "Upload and validate"}
           </button>
         </div>
       </form>
@@ -512,68 +644,131 @@ export default function UploadSubmissionForm() {
             <span aria-hidden="true" className="h-5 w-1 rounded-full bg-gradient-to-b from-orange-300 to-orange-500" />
             My submissions
           </h2>
-          {uploads.length > 0 && (
-            <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-xs font-semibold text-slate-300">
-              {uploads.length} {uploads.length === 1 ? "submission" : "submissions"}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {reformatCandidates.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setBulkReformatOpen(true)}
+                disabled={bulkReformatting || reformattingId !== null}
+                title="Rebuild paragraphs, chapters, and pages for every published upload from its original file"
+                className="rounded-lg border border-blue-300/25 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold text-blue-100 transition hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {bulkReformatting ? "Reformatting all..." : "Reformat all"}
+              </button>
+            )}
+            {uploads.length > 0 && (
+              <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-xs font-semibold text-slate-300">
+                {uploads.length} {uploads.length === 1 ? "submission" : "submissions"}
+              </span>
+            )}
+          </div>
         </div>
         {uploads.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-6 text-center text-sm text-slate-400">
-            You haven’t submitted any books yet.
+            You haven’t uploaded any books yet.
           </div>
-        ) : uploads.length > 0 ? (
+        ) : (
           <ul className="space-y-3">
             {uploads.map((upload) => (
               <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/70 p-4 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold text-white">{upload.title}</h3>
-                  <span
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                      upload.status === "approved"
-                        ? "border-emerald-400/20 bg-emerald-500/10 text-emerald-200"
-                        : upload.status === "rejected"
-                          ? "border-rose-400/20 bg-rose-500/10 text-rose-200"
-                          : "border-amber-400/20 bg-amber-400/10 text-amber-200"
-                    }`}
-                  >
-                    {upload.status === "approved" ? "published" : upload.status}
-                  </span>
-                </div>
-                {upload.status === "pending" && (
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <p className="text-sm leading-6 text-amber-200/85">
-                      This book has not been published yet.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void publishExistingUpload(upload)}
-                      disabled={publishingId === upload.id}
-                      className="rounded-lg border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {publishingId === upload.id ? "Publishing..." : "Publish now"}
-                    </button>
+                  <div className="flex flex-wrap gap-2">
+                    <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${uploadTone(upload.status)}`}>
+                      {uploadStatusLabel(upload.status)}
+                    </span>
+                    <span className="rounded-full border border-white/10 bg-white/[0.035] px-3 py-1 text-xs font-semibold text-slate-300">
+                      {scanStatusLabel(upload.scan_status)}
+                    </span>
                   </div>
+                </div>
+
+                {(upload.quarantine_reason || upload.scan_reason) && (
+                  <p className="mt-2 text-sm leading-6 text-amber-200/85">
+                    {upload.quarantine_reason || upload.scan_reason}
+                  </p>
                 )}
                 {upload.reviewer_note && (
                   <p className="mt-2 text-sm leading-6 text-slate-300">Moderator note: {upload.reviewer_note}</p>
                 )}
-                {upload.resulting_work_id && (
-                  <Link
-                    href={`/works/${upload.resulting_work_id}`}
-                    className="mt-2 inline-block text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline"
-                  >
-                    Read published book
-                  </Link>
-                )}
-                {upload.status === "rejected" && (
-                  <p className="mt-2 text-sm text-slate-400">You can correct the book and submit it again above.</p>
-                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {upload.status === "ready" && (
+                    <Link
+                      href={`/uploads/${upload.id}/review`}
+                      className="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-cyan-500"
+                    >
+                      Final review &amp; publish
+                    </Link>
+                  )}
+                  {["draft", "scanning"].includes(upload.status) && (
+                    <button
+                      type="button"
+                      onClick={() => void validateUpload(upload)}
+                      disabled={validatingId === upload.id}
+                      className="rounded-lg border border-blue-300/25 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold text-blue-100 transition hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {validatingId === upload.id ? "Validating..." : upload.status === "scanning" ? "Continue validation" : "Validate file"}
+                    </button>
+                  )}
+                  {["pending", "quarantined", "rejected", "blocked"].includes(upload.status) && (
+                    <Link
+                      href={`/uploads/${upload.id}/review`}
+                      className="rounded-lg border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/20"
+                    >
+                      Open review details
+                    </Link>
+                  )}
+                  {upload.resulting_work_id && (
+                    <>
+                      <Link
+                        href={`/works/${upload.resulting_work_id}`}
+                        className="rounded-lg border border-emerald-300/25 bg-emerald-400/10 px-3 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-400/20"
+                      >
+                        Read published book
+                      </Link>
+                      {isPublishedUploadStatus(upload.status) && (
+                        <button
+                          type="button"
+                          onClick={() => void reformatUpload(upload)}
+                          disabled={bulkReformatting || reformattingId === upload.id}
+                          title="Rebuild paragraphs, chapters, and pages from the original uploaded file"
+                          className="rounded-lg border border-blue-300/25 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold text-blue-100 transition hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {reformattingId === upload.id ? "Reformatting..." : "Reformat book"}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {upload.status === "draft" && (
+                    <span className="text-xs text-slate-500">Private draft · only you and moderators can see it.</span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
-        ) : null}
+        )}
       </section>
+
+      <ConfirmDialog
+        open={bulkReformatOpen}
+        title="Reformat every published book?"
+        description={
+          <>
+            This rebuilds paragraphs, chapters, and pages for{" "}
+            <span className="font-semibold text-white">{reformatCandidates.length} published books</span>{" "}
+            from their original uploaded files. Existing reader content will be replaced. It can take a while,
+            and any book whose original file is missing will fail individually without affecting the others.
+          </>
+        }
+        confirmLabel={bulkReformatting ? "Reformatting..." : "Yes, reformat all"}
+        cancelLabel="No, not now"
+        busy={bulkReformatting}
+        onConfirm={reformatAllPublishedUploads}
+        onCancel={() => {
+          if (!bulkReformatting) setBulkReformatOpen(false);
+        }}
+      />
     </main>
   );
 }

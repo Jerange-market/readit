@@ -191,13 +191,13 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Your session is invalid. Sign in again." }, 401);
   }
 
-  const { data: verified, error: verificationError } = await supabase.rpc("is_verified_reader");
-  if (verificationError) {
-    console.error("Could not verify book-import access:", verificationError.message);
-    return jsonResponse({ error: "Could not verify your account. Try again later." }, 500);
+  const { data: active, error: accountStatusError } = await supabase.rpc("is_active_readit_user");
+  if (accountStatusError) {
+    console.error("Could not check book-import access:", accountStatusError.message);
+    return jsonResponse({ error: "Could not check your account status. Try again later." }, 500);
   }
-  if (!verified) {
-    return jsonResponse({ error: "This account is not eligible to add books to ReadIt yet." }, 403);
+  if (!active) {
+    return jsonResponse({ error: "Your account must be active to add books to ReadIt." }, 403);
   }
 
   let requestBody: { source?: unknown; external_id?: unknown };
@@ -234,8 +234,10 @@ export async function POST(request: Request) {
   if (importError) {
     console.error("Could not import an external book:", importError.message);
     const normalized = importError.message.toLowerCase();
-    if (normalized.includes("verify your email") || normalized.includes("not verified")) {
-      return jsonResponse({ error: "This account is not eligible to add books to ReadIt yet." }, 403);
+    if (normalized.includes("verify your email")
+      || normalized.includes("not verified")
+      || normalized.includes("active")) {
+      return jsonResponse({ error: "Your account must be active to add books to ReadIt." }, 403);
     }
     if (importError.code === "PGRST202"
       || importError.code === "42883"

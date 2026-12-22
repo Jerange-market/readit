@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type UploadedBook = {
   id: string;
@@ -99,19 +99,17 @@ export default function AuthorDashboard() {
   const [savingBook, setSavingBook] = useState(false);
   const [withdrawingBookId, setWithdrawingBookId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
     const loadDashboard = async () => {
       setLoading(true);
-      setError("");
 
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setLoading(false);
         return;
       }
@@ -139,12 +137,12 @@ export default function AuthorDashboard() {
       if (!active) return;
       const loadError = profileResult.error || booksResult.error || followersResult.error || followingResult.error;
       if (loadError) {
-        setError(loadError.message);
+        showErrorToast(loadError.message, "Could not load your author dashboard.");
         setLoading(false);
         return;
       }
       if (!profileResult.data) {
-        setError("Your profile could not be found. Try signing out and back in.");
+        showErrorToast("Your profile could not be found. Try signing out and back in.");
         setLoading(false);
         return;
       }
@@ -183,7 +181,6 @@ export default function AuthorDashboard() {
           </span>
           <h1 className="mt-5 text-2xl font-black tracking-tight text-white">Your author dashboard</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your published books, ratings, likes, and followers.</p>
-          {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
           <Link
             href="/login"
             className="mt-6 inline-flex rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(249,115,22,0.9)] transition hover:bg-orange-500"
@@ -195,10 +192,13 @@ export default function AuthorDashboard() {
     );
   }
 
-  if (error && !profile) {
+  if (!profile) {
     return (
       <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-6">
-        <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+        <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 text-center shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+          <h1 className="text-2xl font-black tracking-tight text-white">Author dashboard unavailable</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-400">We could not load your dashboard right now. Please try again.</p>
+        </section>
       </main>
     );
   }
@@ -225,7 +225,6 @@ export default function AuthorDashboard() {
   ];
 
   const beginEditing = (book: UploadedBook) => {
-    setError("");
     setEditingBookId(book.id);
     setEditTitle(book.title);
     setEditAuthor(book.author_display ?? "");
@@ -236,7 +235,6 @@ export default function AuthorDashboard() {
     event.preventDefault();
     if (!editingBookId) return;
     setSavingBook(true);
-    setError("");
     const { error: saveError } = await supabase.rpc("update_my_published_work", {
       p_work_id: editingBookId,
       p_title: editTitle.trim(),
@@ -245,9 +243,13 @@ export default function AuthorDashboard() {
     });
     setSavingBook(false);
     if (saveError) {
-      setError(saveError.message.toLowerCase().includes("verify your email")
-        ? "This account is not eligible to edit a published book yet."
-        : saveError.message);
+      const normalizedError = saveError.message.toLowerCase();
+      showErrorToast(
+        normalizedError.includes("verify your email") || normalizedError.includes("not eligible")
+          ? "Your account must be active to edit a published book."
+          : saveError.message,
+        "Could not update this book.",
+      );
       return;
     }
 
@@ -266,15 +268,18 @@ export default function AuthorDashboard() {
   const withdrawBook = async (book: UploadedBook) => {
     if (!window.confirm(`Withdraw “${book.title}” from public reading? The book will not be deleted.`)) return;
     setWithdrawingBookId(book.id);
-    setError("");
     const { error: withdrawError } = await supabase.rpc("withdraw_my_published_work", {
       p_work_id: book.id,
     });
     setWithdrawingBookId(null);
     if (withdrawError) {
-      setError(withdrawError.message.toLowerCase().includes("verify your email")
-        ? "This account is not eligible to withdraw a published book yet."
-        : withdrawError.message);
+      const normalizedError = withdrawError.message.toLowerCase();
+      showErrorToast(
+        normalizedError.includes("verify your email") || normalizedError.includes("not eligible")
+          ? "Your account must be active to withdraw a published book."
+          : withdrawError.message,
+        "Could not withdraw this book.",
+      );
       return;
     }
     setBooks((current) => current.filter((item) => item.id !== book.id));
@@ -332,12 +337,6 @@ export default function AuthorDashboard() {
             </article>
           ))}
         </section>
-
-        {error && (
-          <p role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
 
         <section
           aria-labelledby="uploaded-books-heading"

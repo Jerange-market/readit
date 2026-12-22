@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
+import { showErrorToast } from "../lib/toast";
 
 const PAGE_SIZE = 50;
 
@@ -89,7 +90,7 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
   const [people, setPeople] = useState<FollowListProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [total, setTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -102,7 +103,7 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
     const loadFollowList = async () => {
       setLoading(true);
       setLoadingMore(false);
-      setError("");
+      setLoadFailed(false);
       setOwner(null);
       setPeople([]);
       setNextOffset(0);
@@ -114,12 +115,14 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
         .eq("username", username).maybeSingle();
       if (!active || requestId !== requestIdRef.current) return;
       if (ownerError) {
-        setError(ownerError.message);
+        showErrorToast(ownerError.message, "Could not load this profile.");
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
       if (!ownerData) {
-        setError("This profile is unavailable.");
+        showErrorToast("This profile is unavailable.");
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
@@ -130,7 +133,8 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
       const page = await fetchFollowPage(ownerRow.user_id, type, 0);
       if (!active || requestId !== requestIdRef.current) return;
       if (page.error) {
-        setError(page.error);
+        showErrorToast(page.error, "Could not load this list.");
+        setLoadFailed(true);
         setLoading(false);
         return;
       }
@@ -155,12 +159,11 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
     if (!owner || loadingMore || !hasMore) return;
     const requestId = requestIdRef.current;
     setLoadingMore(true);
-    setError("");
 
     const page = await fetchFollowPage(owner.user_id, type, nextOffset);
     if (requestId !== requestIdRef.current) return;
     if (page.error) {
-      setError(page.error);
+      showErrorToast(page.error, "Could not load more accounts.");
       setLoadingMore(false);
       return;
     }
@@ -198,17 +201,16 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
 
           {loading ? (
             <p role="status" className="py-10 text-center text-slate-500">Loading {title.toLowerCase()}...</p>
-          ) : error && people.length === 0 ? (
-            <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>
+          ) : loadFailed && people.length === 0 ? (
+            <p className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.035] p-6 text-center text-sm text-slate-400">
+              This list could not be loaded right now.
+            </p>
           ) : people.length === 0 ? (
             <p className="mt-5 rounded-xl border border-white/[0.08] bg-white/[0.035] p-6 text-center text-sm text-slate-400">
               No public accounts to show here yet.
             </p>
           ) : (
             <>
-              {error && (
-                <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>
-              )}
               <ul className="mt-5 divide-y divide-white/[0.07]">
                 {people.map((person) => {
                   const name = person.display_name?.trim() || person.username;

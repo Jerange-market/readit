@@ -15,8 +15,9 @@ import {
   type ReaderPreferences,
   type ReaderTheme,
 } from "../../lib/appPreferences";
+import { normalizeReaderText } from "../../lib/bookFormatting";
 import { supabase } from "../../supabase";
-import { showToast } from "../../lib/toast";
+import { friendlyErrorMessage, showErrorToast, showToast } from "../../lib/toast";
 
 type Work = {
   id: string;
@@ -144,7 +145,17 @@ function isHttpUrl(value: string) {
 
 function extractText(html: string) {
   const document = new DOMParser().parseFromString(html, "text/html");
-  return document.body.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  return normalizeReaderText(document.body.textContent ?? "");
+}
+
+function renderReaderParagraphs(text: string) {
+  return text
+    .split(/\n{2,}/u)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+    .map((paragraph, index) => (
+      <p key={index} className="whitespace-pre-wrap">{paragraph}</p>
+    ));
 }
 
 function WorkReaderContent() {
@@ -167,7 +178,7 @@ function WorkReaderContent() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [isModerator, setIsModerator] = useState(false);
-  const [verified, setVerified] = useState(false);
+  const [activeAccount, setActiveAccount] = useState(false);
   const [liked, setLiked] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [profiles, setProfiles] = useState<Record<string, ReviewerProfile>>({});
@@ -177,7 +188,6 @@ function WorkReaderContent() {
   const [savingReview, setSavingReview] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [catalogError, setCatalogError] = useState("");
   const [linkType, setLinkType] = useState<BookLink["type"]>("read");
   const [linkProvider, setLinkProvider] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
@@ -223,7 +233,7 @@ function WorkReaderContent() {
       .from("works").select("rating_avg, rating_count, like_count")
       .eq("id", workId).maybeSingle();
     if (refreshError) {
-      setError(refreshError.message);
+      showErrorToast(refreshError.message, "Could not refresh book details.");
       return;
     }
     if (refreshedWork) setWork((current) => current ? { ...current, ...refreshedWork } : current);
@@ -237,7 +247,7 @@ function WorkReaderContent() {
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (reviewError) {
-      if (isActive()) setError(reviewError.message);
+      if (isActive()) showErrorToast(reviewError.message, "Could not load reviews.");
       return;
     }
 
@@ -254,7 +264,7 @@ function WorkReaderContent() {
       .select("user_id, username, display_name, is_verified")
       .in("user_id", userIds);
     if (profilesError) {
-      if (isActive()) setError(profilesError.message);
+      if (isActive()) showErrorToast(profilesError.message, "Could not load reviewer profiles.");
       return;
     }
     if (!isActive()) return;
@@ -274,8 +284,7 @@ function WorkReaderContent() {
       setPageTurnDirection(null);
       if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       setError("");
-      setCatalogError("");
-        setEditions([]);
+      setEditions([]);
       setWorkAuthors([]);
       setBookLinks([]);
       setCreatorProfile(null);
@@ -289,7 +298,7 @@ function WorkReaderContent() {
         .maybeSingle();
       if (!active) return;
       if (workError) {
-        setError(workError.message);
+        setError(friendlyErrorMessage(workError.message, "This book could not be loaded."));
         setLoaded(true);
         return;
       }
@@ -325,7 +334,7 @@ function WorkReaderContent() {
             .eq("work_id", workId)
             .order("published_year", { ascending: false, nullsFirst: false }),
           supabase.from("work_authors")
-            .select("role, position, author(id, name, bio, photo_url, birth_date, death_date, external_source, external_id, website, wikidata_id)")
+            .select("role, position, author:authors(id, name, bio, photo_url, birth_date, death_date, external_source, external_id, website, wikidata_id)")
             .eq("work_id", workId)
             .order("position"),
           supabase.from("book_links")
@@ -337,14 +346,18 @@ function WorkReaderContent() {
         ]);
         if (!active) return;
 
-        const catalogErrors: string[] = [];
-        if (editionsResult.error) catalogErrors.push(`editions: ${editionsResult.error.message}`);
-        if (authorsResult.error) catalogErrors.push(`authors: ${authorsResult.error.message}`);
-        if (linksResult.error) catalogErrors.push(`links: ${linksResult.error.message}`);
+        const catalogErrors = [
+          editionsResult.error?.message,
+          authorsResult.error?.message,
+          linksResult.error?.message,
+        ].filter((message): message is string => Boolean(message));
         const linkRows = (linksResult.data ?? []) as BookLink[];
         const safeLinks = linkRows.filter((link) => isHttpUrl(link.url));
         if (safeLinks.length !== linkRows.length) {
-          catalogErrors.push("Some curated links were hidden because they do not use a valid HTTP or HTTPS address.");
+          showToast("Some curated links were hidden because they do not use a valid HTTP or HTTPS address.", { tone: "info" });
+        }
+        if (catalogErrors.length > 0) {
+          showErrorToast(catalogErrors.join(" "), "Some book details could not be loaded. Please refresh and try again.");
         }
 
         type AuthorJoinRow = {
@@ -363,39 +376,33 @@ function WorkReaderContent() {
         setEditions((editionsResult.data ?? []) as BookEdition[]);
         setWorkAuthors(authorLinks);
         setBookLinks(safeLinks);
-        setCatalogError(catalogErrors.length > 0
-          ? `Could not fully load book editions, authors, or links: ${catalogErrors.join(" ")}`
-          : "");
       }
 
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
       }
       const user = authData.user;
       setUserId(user?.id ?? null);
       if (user) {
-        const { data: isVerified, error: verificationError } = await supabase.rpc("is_verified_reader");
+        const { data: isActive, error: statusError } = await supabase.rpc("is_active_readit_user");
         if (!active) return;
-        if (verificationError) {
-          console.error("Could not check verification status:", verificationError.message);
-          setVerified(false);
+        if (statusError) {
+          console.error("Could not check account status:", statusError.message);
+          setActiveAccount(false);
         } else {
-          setVerified(Boolean(isVerified));
+          setActiveAccount(Boolean(isActive));
         }
       } else {
-        setVerified(false);
+        setActiveAccount(false);
       }
 
       if (user && !readerMode) {
         const { data: moderatorData, error: moderatorError } = await supabase.rpc("is_readit_moderator");
         if (!active) return;
         if (moderatorError) {
-          setCatalogError((current) => [
-            current,
-            `Could not verify moderator access: ${moderatorError.message}`,
-          ].filter(Boolean).join(" "));
+          showErrorToast(moderatorError.message, "Could not verify moderator access.");
         } else {
           setIsModerator(Boolean(moderatorData));
         }
@@ -412,7 +419,7 @@ function WorkReaderContent() {
           .order("order_index");
         if (!active) return;
         if (chaptersError) {
-          setError(chaptersError.message);
+          setError(friendlyErrorMessage(chaptersError.message, "Could not load this book's chapters."));
           setLoaded(true);
           return;
         }
@@ -421,6 +428,9 @@ function WorkReaderContent() {
 
         if (chapterList.length === 0) {
           setError("This book does not have any chapters yet.");
+          if (!readerMode) {
+            showToast("The reader is not available for this book yet.", { tone: "info" });
+          }
           setLoaded(true);
           return;
         }
@@ -432,7 +442,7 @@ function WorkReaderContent() {
           .order("order_index");
         if (!active) return;
         if (pagesError) {
-          setError(pagesError.message);
+          setError(friendlyErrorMessage(pagesError.message, "Could not load this book's pages."));
           setLoaded(true);
           return;
         }
@@ -442,6 +452,9 @@ function WorkReaderContent() {
             || a.order_index - b.order_index;
         });
         setPages(pageList);
+        if (!readerMode && pageList.length === 0) {
+          showToast("The reader is not available for this book yet.", { tone: "info" });
+        }
       }
 
       if (user) {
@@ -453,7 +466,10 @@ function WorkReaderContent() {
         ]);
         if (!active) return;
         if (progressResult.error || likeResult.error) {
-          setError(progressResult.error?.message ?? likeResult.error?.message ?? "Could not load your reading state.");
+          showErrorToast(
+            progressResult.error?.message ?? likeResult.error?.message ?? "",
+            "Could not load your reading state.",
+          );
         }
         const savedIndex = pageList.findIndex((page) => page.id === progressResult.data?.page_id);
         if (savedIndex >= 0) setPageIndex(savedIndex);
@@ -464,7 +480,7 @@ function WorkReaderContent() {
           .select("rating, body")
           .eq("work_id", workId).eq("user_id", user.id).maybeSingle();
         if (!active) return;
-        if (ownReviewError) setError(ownReviewError.message);
+        if (ownReviewError) showErrorToast(ownReviewError.message, "Could not load your review.");
         if (ownReview) {
           setRating(ownReview.rating);
           setReviewBody(ownReview.body ?? "");
@@ -483,7 +499,7 @@ function WorkReaderContent() {
   }, [loadReviews, readerMode, workId]);
 
   useEffect(() => {
-    if (!readerMode || !loaded || !userId || !work || !currentPage || pages.length === 0) return;
+    if (!readerMode || !loaded || !userId || !activeAccount || !work || !currentPage || pages.length === 0) return;
     const chapter = chapters.find((item) => item.id === currentPage.chapter_id);
     if (!chapter) return;
 
@@ -496,12 +512,12 @@ function WorkReaderContent() {
         percent_complete: ((pageIndex + 1) / pages.length) * 100,
         last_read_at: new Date().toISOString(),
       }, { onConflict: "user_id,work_id" });
-      if (saveError) setError(saveError.message);
+      if (saveError) showErrorToast(saveError.message, "Could not save your reading progress.");
     });
-  }, [chapters, currentPage, loaded, pageIndex, pages.length, readerMode, userId, work]);
+  }, [activeAccount, chapters, currentPage, loaded, pageIndex, pages.length, readerMode, userId, work]);
 
   useEffect(() => {
-    if (!readerMode || !loaded || !userId || !work || pages.length === 0) return;
+    if (!readerMode || !loaded || !userId || !activeAccount || !work || pages.length === 0) return;
 
     let active = true;
     let visible = document.visibilityState === "visible";
@@ -523,7 +539,7 @@ function WorkReaderContent() {
       saving = false;
       if (saveError) {
         elapsedMilliseconds += seconds * 1000;
-        if (active) setError(saveError.message);
+        if (active) showErrorToast(saveError.message, "Could not save your reading activity.");
         else console.error("Could not save reading activity:", saveError.message);
       }
     };
@@ -554,23 +570,26 @@ function WorkReaderContent() {
       void saveElapsedTime(now, true);
       active = false;
     };
-  }, [loaded, pages.length, readerMode, userId, work]);
+  }, [activeAccount, loaded, pages.length, readerMode, userId, work]);
 
   const toggleLike = async () => {
-    if (!userId || !verified) {
-      setError("This account is not eligible to like books yet.");
+    if (!userId) {
+      showErrorToast("Sign in to like books.");
+      return;
+    }
+    if (!activeAccount) {
+      showErrorToast("Your account must be active to like books.");
       return;
     }
     if (ownWork) {
-      setError("You cannot like your own work.");
+      showErrorToast("You cannot like your own work.");
       return;
     }
-    setError("");
     const result = liked
       ? await supabase.from("likes").delete().eq("user_id", userId).eq("work_id", workId)
       : await supabase.from("likes").insert({ user_id: userId, work_id: workId });
     if (result.error) {
-      setError(result.error.message);
+      showErrorToast(result.error.message, "Could not update this like.");
       return;
     }
     setLiked(!liked);
@@ -590,7 +609,7 @@ function WorkReaderContent() {
   const saveBookLink = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!work || !isModerator) {
-      setCatalogError("Only moderators can manage curated book links.");
+      showErrorToast("Only moderators can manage curated book links.");
       return;
     }
 
@@ -598,20 +617,19 @@ function WorkReaderContent() {
     const url = linkUrl.trim();
     const label = linkLabel.trim();
     if (provider.length < 1 || provider.length > 80) {
-      setCatalogError("Provider names must be between 1 and 80 characters.");
+      showErrorToast("Provider names must be between 1 and 80 characters.");
       return;
     }
     if (url.length > 1000 || !isHttpUrl(url)) {
-      setCatalogError("Enter a valid link beginning with http:// or https://.");
+      showErrorToast("Enter a valid link beginning with http:// or https://.");
       return;
     }
     if (label.length > 200) {
-      setCatalogError("Link labels must be 200 characters or fewer.");
+      showErrorToast("Link labels must be 200 characters or fewer.");
       return;
     }
 
     setSavingLink(true);
-    setCatalogError("");
     const values = {
       work_id: work.id,
       type: linkType,
@@ -632,7 +650,7 @@ function WorkReaderContent() {
         .single();
     setSavingLink(false);
     if (result.error) {
-      setCatalogError(`Could not save this curated link: ${result.error.message}`);
+      showErrorToast(result.error.message, "Could not save this curated link.");
       return;
     }
 
@@ -651,25 +669,23 @@ function WorkReaderContent() {
     setLinkProvider(link.provider);
     setLinkUrl(link.url);
     setLinkLabel(link.label ?? "");
-    setCatalogError("");
   };
 
   const removeBookLink = async (link: BookLink) => {
     if (!isModerator || !work) {
-      setCatalogError("Only moderators can manage curated book links.");
+      showErrorToast("Only moderators can manage curated book links.");
       return;
     }
     if (!window.confirm(`Remove the curated link “${link.label || link.provider}”?`)) return;
 
     setRemovingLinkId(link.id);
-    setCatalogError("");
     const { error: removeError } = await supabase.from("book_links")
       .delete()
       .eq("id", link.id)
       .eq("work_id", work.id);
     setRemovingLinkId(null);
     if (removeError) {
-      setCatalogError(`Could not remove this curated link: ${removeError.message}`);
+      showErrorToast(removeError.message, "Could not remove this curated link.");
       return;
     }
 
@@ -679,20 +695,23 @@ function WorkReaderContent() {
   };
 
   const saveReview = async () => {
-    if (!userId || !verified) {
-      setError("This account is not eligible to rate or review books yet.");
+    if (!userId) {
+      showErrorToast("Sign in to rate or review books.");
+      return;
+    }
+    if (!activeAccount) {
+      showErrorToast("Your account must be active to rate or review books.");
       return;
     }
     if (ownWork) {
-      setError("You cannot rate or review your own work.");
+      showErrorToast("You cannot rate or review your own work.");
       return;
     }
     if (reviewBody.length > 5000) {
-      setError("Reviews must be 5,000 characters or fewer.");
+      showErrorToast("Reviews must be 5,000 characters or fewer.");
       return;
     }
     setSavingReview(true);
-    setError("");
     const { error: saveError } = await supabase.from("reviews").upsert({
       work_id: workId,
       user_id: userId,
@@ -703,7 +722,7 @@ function WorkReaderContent() {
     }, { onConflict: "work_id,user_id" });
     setSavingReview(false);
     if (saveError) {
-      setError(saveError.message);
+      showErrorToast(saveError.message, "Could not save your rating and review.");
       return;
     }
     showToast("Your rating and review were saved.");
@@ -713,26 +732,29 @@ function WorkReaderContent() {
 
   const saveSelectedQuote = async () => {
     if (!userId) {
-      setError("Sign in to save quotes to your library.");
+      showErrorToast("Sign in to save quotes to your library.");
+      return;
+    }
+    if (!activeAccount) {
+      showErrorToast("Your account must be active to save quotes to your library.");
       return;
     }
     const quoteText = window.getSelection()?.toString().trim() ?? "";
     if (!quoteText) {
-      setError("Select a passage on the page before saving a quote.");
+      showErrorToast("Select a passage on the page before saving a quote.");
       return;
     }
     if (quoteText.length > 2000) {
-      setError("Quotes must be 2,000 characters or fewer.");
+      showErrorToast("Quotes must be 2,000 characters or fewer.");
       return;
     }
-    setError("");
     const { error: quoteError } = await supabase.from("saved_quotes").insert({
       user_id: userId,
       work_id: workId,
       quote_text: quoteText,
     });
     if (quoteError) {
-      setError(quoteError.message);
+      showErrorToast(quoteError.message, "Could not save this quote.");
       return;
     }
     showToast("Quote saved to My Library.");
@@ -744,7 +766,7 @@ function WorkReaderContent() {
       .update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("work_id", workId).eq("user_id", userId);
     if (deleteError) {
-      setError(deleteError.message);
+      showErrorToast(deleteError.message, "Could not remove your review.");
       return;
     }
     setReviewBody("");
@@ -755,7 +777,7 @@ function WorkReaderContent() {
 
   const toggleSpeech = () => {
     if (!("speechSynthesis" in window)) {
-      setError("Text-to-speech is not supported in this browser.");
+      showErrorToast("Text-to-speech is not supported in this browser.");
       return;
     }
     if (speechPlayback === "playing") {
@@ -771,7 +793,7 @@ function WorkReaderContent() {
     }
 
     if (!pageText) {
-      setError("There is no text on this page to read aloud.");
+      showErrorToast("There is no text on this page to read aloud.");
       return;
     }
 
@@ -797,12 +819,11 @@ function WorkReaderContent() {
       speechUtterance.current = null;
       setSpeechPlayback("idle");
       if (event.error !== "canceled" && event.error !== "interrupted") {
-        setError("Text-to-speech could not read this page.");
+        showErrorToast("Text-to-speech could not read this page.");
       }
     };
     speechUtterance.current = utterance;
     window.speechSynthesis.speak(utterance);
-    setError("");
   };
 
   const stopSpeech = () => {
@@ -870,7 +891,7 @@ function WorkReaderContent() {
         await document.documentElement.requestFullscreen();
       }
     } catch {
-      setError("Fullscreen is not available in this browser.");
+      showErrorToast("Fullscreen is not available in this browser.");
     }
   };
 
@@ -927,7 +948,18 @@ function WorkReaderContent() {
   if (!work) {
     return (
       <main className="mx-auto min-h-screen max-w-4xl p-8 text-slate-100">
-        <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-5 text-rose-200">{error}</p>
+        <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 text-center shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+          <h1 className="text-2xl font-black tracking-tight text-white">Book unavailable</h1>
+          <p role="status" className="mt-3 text-sm leading-6 text-slate-400">
+            {error || "This book could not be loaded right now."}
+          </p>
+          <Link
+            href="/"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+          >
+            Back to home
+          </Link>
+        </section>
       </main>
     );
   }
@@ -951,7 +983,7 @@ function WorkReaderContent() {
                   <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
                 </svg>
               </span>
-              <p role="alert" className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-300">
+              <p role="status" className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-300">
                 {error || (externalRecord
                   ? "This is a metadata-only catalog record. It does not have readable pages in ReadIt yet."
                   : "This book does not have any readable pages yet.")}
@@ -1126,14 +1158,6 @@ function WorkReaderContent() {
           </div>
         </header>
 
-        {error && (
-          <div className="relative mx-auto mt-4 flex max-w-5xl flex-col gap-2 px-3 sm:px-6">
-            <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 backdrop-blur">
-              {error}
-            </p>
-          </div>
-        )}
-
         <div className="relative mx-auto flex max-w-[1500px] items-center gap-2 px-2 py-5 sm:gap-4 sm:px-6 sm:py-8">
           <button
             type="button"
@@ -1201,8 +1225,10 @@ function WorkReaderContent() {
                   </div>
 
                   {facingPage ? (
-                    <article className={`mt-6 flex-1 whitespace-pre-wrap leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}>
-                      {facingPageText || "This page has no readable text."}
+                    <article className={`mt-6 flex-1 space-y-4 leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}>
+                      {facingPageText
+                        ? renderReaderParagraphs(facingPageText)
+                        : <p>This page has no readable text.</p>}
                     </article>
                   ) : (
                     <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
@@ -1261,9 +1287,11 @@ function WorkReaderContent() {
                   )}
 
                   <article
-                    className={`relative z-[1] mt-5 flex-1 whitespace-pre-wrap leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}
+                    className={`relative z-[1] mt-5 flex-1 space-y-4 leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}
                   >
-                    {pageText || "This page has no readable text."}
+                    {pageText
+                      ? renderReaderParagraphs(pageText)
+                      : <p>This page has no readable text.</p>}
                   </article>
 
                   <div className={`mt-6 flex items-center justify-between border-t pt-3 text-[11px] font-medium ${readerThemeClasses.divider} ${readerThemeClasses.muted}`}>
@@ -1333,8 +1361,6 @@ function WorkReaderContent() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
       <Link href="/search" className="text-sm font-medium text-blue-300 transition hover:text-blue-200 hover:underline">← Back to books</Link>
-
-      {error && <p role="alert" className="mb-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</p>}
 
       <section className="mt-5 grid gap-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
         <div>
@@ -1453,9 +1479,7 @@ function WorkReaderContent() {
             >
               Read book
             </Link>
-          ) : (
-            <p className="mt-6 rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">The reader is not available for this book yet.</p>
-          )}
+          ) : null}
 
           <nav aria-label="Book details" className="mt-8 flex flex-wrap gap-5 border-b border-white/10 text-sm">
             <a href="#description" className="border-b-2 border-blue-500 pb-3 font-semibold text-blue-300">Description</a>
@@ -1621,12 +1645,6 @@ function WorkReaderContent() {
           <h2 className="text-xl font-bold text-slate-100">Editions and trusted links</h2>
           <p className="mt-1 text-sm text-slate-400">ReadIt links to external providers; it does not host books from these destinations.</p>
         </div>
-
-        {catalogError && (
-          <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-            {catalogError}
-          </p>
-        )}
 
         <div className="mt-6">
           <h3 className="font-semibold text-slate-100">Available editions</h3>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type Report = {
   id: string;
@@ -30,7 +30,6 @@ export default function AdminReportsQueue() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -38,7 +37,7 @@ export default function AdminReportsQueue() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setAuthorized(false);
         setLoading(false);
         return;
@@ -51,7 +50,7 @@ export default function AdminReportsQueue() {
       const { data: isModerator, error: roleError } = await supabase.rpc("is_readit_moderator");
       if (!active) return;
       if (roleError) {
-        setError(roleError.message);
+        showErrorToast(roleError.message, "Could not verify moderator access.");
         setAuthorized(false);
         setLoading(false);
         return;
@@ -68,7 +67,7 @@ export default function AdminReportsQueue() {
         .order("created_at", { ascending: true });
       if (!active) return;
       if (reportsError) {
-        setError(reportsError.message);
+        showErrorToast(reportsError.message, "Could not load reports.");
         setLoading(false);
         return;
       }
@@ -79,7 +78,7 @@ export default function AdminReportsQueue() {
         const { data: works, error: worksError } = await supabase.from("works").select("id, title").in("id", workIds);
         if (!active) return;
         if (worksError) {
-          setError(worksError.message);
+          showErrorToast(worksError.message, "Could not load the reported books.");
           setLoading(false);
           return;
         }
@@ -106,7 +105,6 @@ export default function AdminReportsQueue() {
       return;
     }
     setBusyId(report.id);
-    setError("");
     const note = notes[report.id] ?? "";
     const { error: updateError } = await supabase.rpc("update_content_report_status", {
       p_report_id: report.id,
@@ -116,7 +114,7 @@ export default function AdminReportsQueue() {
     });
     setBusyId(null);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not update this report.");
       return;
     }
     window.dispatchEvent(new Event("readit-moderation-updated"));
@@ -145,8 +143,7 @@ export default function AdminReportsQueue() {
     return (
       <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 text-slate-100 sm:px-8">
         <h1 className="text-3xl font-bold text-white">Book reports and copyright claims</h1>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-        {!error && <p className="mt-4 text-slate-400">Sign in with an assigned moderator account to access reports.</p>}
+        <p className="mt-4 text-slate-400">Sign in with an assigned moderator account to access reports.</p>
         <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link>
       </main>
     );
@@ -161,7 +158,6 @@ export default function AdminReportsQueue() {
         </div>
         <Link href="/admin/uploads" className="font-semibold text-blue-300 hover:text-blue-200 hover:underline">Upload moderation</Link>
       </div>
-      {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
 
       {reports.length === 0 ? (
         <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no open reports.</p>

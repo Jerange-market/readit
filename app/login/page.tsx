@@ -6,7 +6,7 @@ import { supabase } from "../supabase";
 import { useRouter } from "next/navigation";
 import { authRedirectUrl, friendlyAuthError, safeAuthNextPath } from "../authConfig";
 import AuthShell from "../components/AuthShell";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,13 +14,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [unverifiedEmail, setUnverifiedEmail] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg("");
-    setUnverifiedEmail(false);
     setLoading(true);
 
     try {
@@ -31,15 +27,29 @@ export default function LoginPage() {
 
       if (authError) {
         const unverified = authError.message.toLowerCase().includes("email not confirmed");
-        setUnverifiedEmail(unverified);
-        setErrorMsg(unverified ? "Verify your email address before logging in." : friendlyAuthError(authError.message));
+        if (unverified) {
+          showToast("Verify your email address before logging in.", {
+            tone: "error",
+            action: {
+              label: "Resend verification email",
+              onClick: () => {
+                void resendVerification();
+              },
+            },
+          });
+        } else {
+          showErrorToast(friendlyAuthError(authError.message), "Could not log in. Please try again.");
+        }
       } else {
         const nextPath = new URLSearchParams(window.location.search).get("next");
         router.push(nextPath ? safeAuthNextPath(nextPath) : "/");
         router.refresh();
       }
     } catch (loginError) {
-      setErrorMsg(loginError instanceof Error ? loginError.message : "Could not log in. Please try again.");
+      showErrorToast(
+        loginError instanceof Error ? loginError.message : "",
+        "Could not log in. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -48,7 +58,6 @@ export default function LoginPage() {
   const resendVerification = async () => {
     if (!identifier.trim()) return;
     setLoading(true);
-    setErrorMsg("");
     try {
       const { error } = await supabase.auth.resend({
         type: "signup",
@@ -56,13 +65,15 @@ export default function LoginPage() {
         options: { emailRedirectTo: authRedirectUrl("/auth/callback?next=/me") },
       });
       if (error) {
-        setErrorMsg(friendlyAuthError(error.message));
+        showErrorToast(friendlyAuthError(error.message), "Could not resend the verification email.");
         return;
       }
       showToast("If the account needs verification, a new link has been sent.");
-      setUnverifiedEmail(false);
     } catch (resendError) {
-      setErrorMsg(resendError instanceof Error ? resendError.message : "Could not resend the verification email.");
+      showErrorToast(
+        resendError instanceof Error ? resendError.message : "",
+        "Could not resend the verification email.",
+      );
     } finally {
       setLoading(false);
     }
@@ -78,22 +89,6 @@ export default function LoginPage() {
           <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Welcome back</h1>
           <p className="mt-2 text-sm leading-6 text-slate-400">Log in to continue your journey.</p>
         </div>
-
-        {errorMsg && (
-          <div role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm font-medium text-rose-200">
-            {errorMsg}
-            {unverifiedEmail && (
-              <button
-                type="button"
-                onClick={() => void resendVerification()}
-                disabled={loading}
-                className="ml-1 font-semibold text-rose-100 underline decoration-rose-300/60 underline-offset-2 transition hover:text-white disabled:opacity-50"
-              >
-                Resend verification email
-              </button>
-            )}
-          </div>
-        )}
 
         <form onSubmit={handleLogin} className="flex flex-col gap-4">
           <div>

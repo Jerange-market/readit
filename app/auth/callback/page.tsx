@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { friendlyAuthError, PRIVACY_VERSION, safeAuthNextPath, TERMS_VERSION } from "../../authConfig";
 import { supabase } from "../../supabase";
+import { showErrorToast } from "../../lib/toast";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -81,8 +82,11 @@ export default function AuthCallbackPage() {
 
     void finishAuthentication().catch((callbackError: unknown) => {
       if (active) {
-        const message = callbackError instanceof Error ? callbackError.message : "Could not finish authentication.";
-        setError(friendlyAuthError(message));
+        const message = friendlyAuthError(
+          callbackError instanceof Error ? callbackError.message : "Could not finish authentication.",
+        );
+        setError(message);
+        showErrorToast(message);
       }
     });
 
@@ -120,7 +124,7 @@ export default function AuthCallbackPage() {
               </svg>
             </div>
             <h1 className="mt-4 text-xl font-bold text-white">Sign-in link could not be used</h1>
-            <p role="alert" className="mt-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">
+            <p className="mt-3 text-sm leading-6 text-slate-300">
               {error}
             </p>
             <a href="/login" className="mt-5 inline-flex items-center gap-2 font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">

@@ -5,28 +5,29 @@ import { useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import { authRedirectUrl } from "../authConfig";
 import AuthShell from "../components/AuthShell";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   const requestReset = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
-    setError("");
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: authRedirectUrl("/reset-password"),
       });
       if (resetError) {
-        setError(resetError.message);
+        showErrorToast(resetError.message, "Could not request a reset link.");
         return;
       }
       showToast("If an account exists for that email, a password reset link has been sent.");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not request a reset link.");
+      showErrorToast(
+        requestError instanceof Error ? requestError.message : "",
+        "Could not request a reset link.",
+      );
     } finally {
       setLoading(false);
     }
@@ -42,12 +43,6 @@ export default function ForgotPasswordPage() {
         <p className="mt-2 text-sm leading-6 text-slate-400">
           Enter your account email and we’ll send a secure password reset link.
         </p>
-
-        {error && (
-          <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
 
         <form onSubmit={requestReset} className="mt-6 space-y-4">
           <div>

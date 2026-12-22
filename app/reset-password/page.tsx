@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import AuthShell from "../components/AuthShell";
+import { showErrorToast } from "../lib/toast";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -13,7 +14,6 @@ export default function ResetPasswordPage() {
   const [checkingLink, setCheckingLink] = useState(true);
   const [recoveryReady, setRecoveryReady] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -33,7 +33,7 @@ export default function ResetPasswordPage() {
     const validateRecovery = async () => {
       if (!isRecoveryLink) {
         if (active) {
-          setError("This reset link is invalid or has expired. Request a new one.");
+          showErrorToast("This reset link is invalid or has expired. Request a new one.");
           setCheckingLink(false);
         }
         return;
@@ -64,7 +64,10 @@ export default function ResetPasswordPage() {
         }
       } catch (validationError) {
         if (active) {
-          setError(validationError instanceof Error ? validationError.message : "Could not verify this reset link.");
+          showErrorToast(
+            validationError instanceof Error ? validationError.message : "",
+            "Could not verify this reset link.",
+          );
           setCheckingLink(false);
         }
       }
@@ -79,9 +82,8 @@ export default function ResetPasswordPage() {
 
   const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      showErrorToast("Passwords do not match.");
       return;
     }
 
@@ -89,12 +91,15 @@ export default function ResetPasswordPage() {
     try {
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) {
-        setError(updateError.message);
+        showErrorToast(updateError.message, "Could not update your password.");
         return;
       }
       router.replace("/me");
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : "Could not update your password.");
+      showErrorToast(
+        updateError instanceof Error ? updateError.message : "",
+        "Could not update your password.",
+      );
     } finally {
       setLoading(false);
     }
@@ -159,11 +164,6 @@ export default function ResetPasswordPage() {
           <p className="mt-5 text-sm leading-6 text-slate-400">Request a fresh reset link to choose a new password.</p>
         )}
 
-        {error && (
-          <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
         {!recoveryReady && !checkingLink && (
           <Link href="/forgot-password" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
             Request another reset link

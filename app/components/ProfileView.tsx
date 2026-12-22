@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
-import { showToast } from "../lib/toast";
+import BookContextMenu, { type BookMenuItem } from "./BookContextMenu";
+import ConfirmDialog from "./ConfirmDialog";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type Profile = {
   user_id: string;
@@ -23,6 +26,22 @@ type ProfileWork = {
   title: string;
   author_display: string | null;
   cover_url: string | null;
+  pinned_at?: string | null;
+};
+
+type BookActionTarget = {
+  id: string;
+  title: string;
+  pinned_at?: string | null;
+};
+
+type ShelfBook = {
+  id: string;
+  title: string;
+  author_display?: string | null;
+  cover_url: string | null;
+  percent_complete?: number;
+  pinned_at?: string | null;
 };
 
 type ProgressWork = {
@@ -50,6 +69,30 @@ function isMissingOptionalProfileColumn(error: { code?: string; message?: string
   );
 }
 
+function isMissingPinnedWorkColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return (
+    error.code === "42703"
+    || error.code === "PGRST204"
+    || (error.message?.toLowerCase().includes("pinned_at") ?? false)
+  );
+}
+
+function isMissingBookActionSetup(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() ?? "";
+  return (
+    error.code === "PGRST202"
+    || error.code === "PGRST204"
+    || error.code === "42883"
+    || error.code === "42703"
+    || message.includes("set_my_uploaded_work_pinned")
+    || message.includes("delete_my_uploaded_work")
+    || message.includes("pinned_at")
+    || message.includes("schema cache")
+  );
+}
+
 function socialActionErrorMessage(action: "follow" | "unfollow" | "block" | "unblock", message: string) {
   const normalized = message.toLowerCase();
   if (normalized.includes("row-level security") || normalized.includes("permission denied")) {
@@ -74,16 +117,12 @@ function BookShelf({
   title,
   books,
   action,
+  onBookContextMenu,
 }: {
   title: string;
-  books: Array<{
-    id: string;
-    title: string;
-    author_display?: string | null;
-    cover_url: string | null;
-    percent_complete?: number;
-  }>;
+  books: ShelfBook[];
   action?: { href: string; label: string };
+  onBookContextMenu?: (book: ShelfBook, position: { x: number; y: number }) => void;
 }) {
   return (
     <section className="mt-8">
@@ -115,10 +154,31 @@ function BookShelf({
       ) : (
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {books.map((book) => (
-            <li key={book.id}>
+            <li
+              key={book.id}
+              className="group relative"
+              onContextMenu={onBookContextMenu
+                ? (event) => {
+                    event.preventDefault();
+                    onBookContextMenu(book, { x: event.clientX, y: event.clientY });
+                  }
+                : undefined}
+            >
               <Link
                 href={`/works/${book.id}`}
-                className="group block rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-3 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-1 hover:border-blue-400/30 hover:bg-[#0d2140]/80"
+                onKeyDown={onBookContextMenu
+                  ? (event) => {
+                      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                        event.preventDefault();
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        onBookContextMenu(book, {
+                          x: rect.left + rect.width * 0.75,
+                          y: rect.top + rect.height * 0.4,
+                        });
+                      }
+                    }
+                  : undefined}
+                className="block rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-3 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-1 hover:border-blue-400/30 hover:bg-[#0d2140]/80"
               >
                 <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
                   {book.cover_url && (
@@ -137,6 +197,15 @@ function BookShelf({
                   <span className="absolute inset-0 z-0 flex items-center justify-center p-3 text-center font-serif text-sm font-bold leading-snug text-white/90">
                     {book.title}
                   </span>
+                  {book.pinned_at && (
+                    <span
+                      title="Pinned book"
+                      className="absolute left-2 top-2 z-20 inline-flex items-center gap-1 rounded-full border border-amber-300/30 bg-slate-950/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200 backdrop-blur"
+                    >
+                      <span aria-hidden="true">📌</span>
+                      <span>Pinned</span>
+                    </span>
+                  )}
                   {typeof book.percent_complete === "number" && (
                     <span className="absolute inset-x-0 bottom-0 z-20 h-1.5 bg-black/30">
                       <span
@@ -153,6 +222,27 @@ function BookShelf({
                   <p className="mt-1 truncate text-xs text-slate-400">{book.author_display}</p>
                 )}
               </Link>
+              {onBookContextMenu && (
+                <button
+                  type="button"
+                  aria-label={`More actions for ${book.title}`}
+                  aria-haspopup="menu"
+                  title="Book actions — right-click a book for more"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onBookContextMenu(book, { x: rect.right - 8, y: rect.bottom + 6 });
+                  }}
+                  className="absolute right-4 top-4 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-slate-950/75 text-slate-100 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.9)] backdrop-blur transition hover:border-blue-300/40 hover:bg-blue-500/30 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/80 group-hover:-translate-y-1"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                    <circle cx="5" cy="12" r="1.6" />
+                    <circle cx="12" cy="12" r="1.6" />
+                    <circle cx="19" cy="12" r="1.6" />
+                  </svg>
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -189,6 +279,7 @@ function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
 }
 
 export default function ProfileView({ username, ownProfile = false }: ProfileViewProps) {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [accountActive, setAccountActive] = useState(false);
@@ -200,10 +291,32 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const [isBlocked, setIsBlocked] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>("shelves");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [showVerifiedBanner, setShowVerifiedBanner] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{
+    book: BookActionTarget;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BookActionTarget | null>(null);
+  const [pinUpdatingBookId, setPinUpdatingBookId] = useState<string | null>(null);
+  const [deletingBook, setDeletingBook] = useState(false);
   const followRequestInFlight = useRef(false);
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const sortedWorks = useMemo(() => {
+    const pinned = works
+      .filter((book) => Boolean(book.pinned_at))
+      .sort((first, second) => {
+        const firstTime = first.pinned_at ? new Date(first.pinned_at).getTime() : 0;
+        const secondTime = second.pinned_at ? new Date(second.pinned_at).getTime() : 0;
+        return secondTime - firstTime || first.title.localeCompare(second.title);
+      });
+    const unpinned = works
+      .filter((book) => !book.pinned_at)
+      .sort((first, second) => first.title.localeCompare(second.title));
+    return [...pinned, ...unpinned];
+  }, [works]);
 
   useEffect(() => {
     const handleProfileUpdated = () => setReloadToken((value) => value + 1);
@@ -233,18 +346,29 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
 
     const loadProfile = async () => {
       setLoading(true);
-      setError("");
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
         if (active) {
-          setError(authError.message);
+          showErrorToast(sessionError.message, "Could not check your sign-in state.");
           setLoading(false);
         }
         return;
       }
 
+      let currentUserId: string | null = null;
+      if (sessionData.session) {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError) {
+          if (active) {
+            showErrorToast(authError.message, "Could not check your sign-in state.");
+            setLoading(false);
+          }
+          return;
+        }
+        currentUserId = authData.user?.id ?? null;
+      }
+
       if (!active) return;
-      const currentUserId = authData.user?.id ?? null;
       setViewerId(currentUserId);
       if (currentUserId) {
         const { data: isActive, error: activeError } = await supabase.rpc("is_active_readit_user");
@@ -296,12 +420,12 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
 
       if (!active) return;
       if (profileError) {
-        setError(profileError.message);
+        showErrorToast(profileError.message, "Could not load this profile.");
         setLoading(false);
         return;
       }
       if (!profileData) {
-        setError(ownProfile ? "Sign in to view your profile." : "This profile is unavailable.");
+        showErrorToast(ownProfile ? "Sign in to view your profile." : "This profile is unavailable.");
         setLoading(false);
         return;
       }
@@ -322,7 +446,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       if (!active) return;
       const countsError = followersResult.error || followingResult.error || worksResult.error;
       if (countsError) {
-        setError(countsError.message);
+        showErrorToast(countsError.message, "Could not load profile counts.");
         setLoading(false);
         return;
       }
@@ -332,15 +456,31 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         works: worksResult.count ?? 0,
       });
 
-      const { data: workData, error: workError } = await supabase
+      let workData: unknown = null;
+      let workError: { message: string; code?: string } | null = null;
+      const pinnedWorksResult = await supabase
         .from("works")
-        .select("id, title, author_display, cover_url")
+        .select("id, title, author_display, cover_url, pinned_at")
         .eq("uploaded_by", loadedProfile.user_id)
         .eq("status", "published").eq("visibility", "published")
+        .order("pinned_at", { ascending: false, nullsFirst: false })
         .order("title");
+      if (!pinnedWorksResult.error || !isMissingPinnedWorkColumn(pinnedWorksResult.error)) {
+        workData = pinnedWorksResult.data;
+        workError = pinnedWorksResult.error;
+      } else {
+        const legacyWorksResult = await supabase
+          .from("works")
+          .select("id, title, author_display, cover_url")
+          .eq("uploaded_by", loadedProfile.user_id)
+          .eq("status", "published").eq("visibility", "published")
+          .order("title");
+        workData = legacyWorksResult.data;
+        workError = legacyWorksResult.error;
+      }
       if (!active) return;
       if (workError) {
-        setError(workError.message);
+        showErrorToast(workError.message, "Could not load this reader's books.");
         setLoading(false);
         return;
       }
@@ -355,7 +495,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
           .order("last_read_at", { ascending: false });
         if (!active) return;
         if (progressError) {
-          setError(progressError.message);
+          showErrorToast(progressError.message, "Could not load reading progress.");
           setLoading(false);
           return;
         }
@@ -371,7 +511,10 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         ]);
         if (!active) return;
         if (followResult.error || blockResult.error) {
-          setError(followResult.error?.message ?? blockResult.error?.message ?? "Could not load social status.");
+          showErrorToast(
+            followResult.error?.message ?? blockResult.error?.message ?? "",
+            "Could not load social status.",
+          );
           setLoading(false);
           return;
         }
@@ -391,26 +534,31 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const toggleFollow = async () => {
     if (!viewerId || !profile) return;
     if (!accountActive) {
-      setError("Your account cannot follow readers right now. Contact ReadIt support if you think this is a mistake.");
+      showErrorToast("Your account cannot follow readers right now. Contact ReadIt support if you think this is a mistake.");
       return;
     }
     if (viewerId === profile.user_id) return;
     if (followRequestInFlight.current) return;
     followRequestInFlight.current = true;
     setFollowUpdating(true);
-    setError("");
     try {
       const result = isFollowing
         ? await supabase.from("follows").delete().eq("follower_id", viewerId).eq("following_id", profile.user_id)
         : await supabase.from("follows").insert({ follower_id: viewerId, following_id: profile.user_id });
       if (result.error) {
-        setError(socialActionErrorMessage(isFollowing ? "unfollow" : "follow", result.error.message));
+        showErrorToast(
+          socialActionErrorMessage(isFollowing ? "unfollow" : "follow", result.error.message),
+          "Could not update follow status.",
+        );
         return;
       }
       setIsFollowing(!isFollowing);
       setCounts((current) => ({ ...current, followers: current.followers + (isFollowing ? -1 : 1) }));
     } catch (followError) {
-      setError(followError instanceof Error ? followError.message : "Could not update follow status.");
+      showErrorToast(
+        followError instanceof Error ? followError.message : "",
+        "Could not update follow status.",
+      );
     } finally {
       followRequestInFlight.current = false;
       setFollowUpdating(false);
@@ -420,20 +568,172 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const toggleBlock = async () => {
     if (!viewerId || !profile) return;
     if (!accountActive) {
-      setError("Your account cannot block readers right now. Contact ReadIt support if you think this is a mistake.");
+      showErrorToast("Your account cannot block readers right now. Contact ReadIt support if you think this is a mistake.");
       return;
     }
     if (viewerId === profile.user_id) return;
-    setError("");
     const result = isBlocked
       ? await supabase.from("blocks").delete().eq("blocker_id", viewerId).eq("blocked_id", profile.user_id)
       : await supabase.from("blocks").insert({ blocker_id: viewerId, blocked_id: profile.user_id });
     if (result.error) {
-      setError(socialActionErrorMessage(isBlocked ? "unblock" : "block", result.error.message));
+      showErrorToast(
+        socialActionErrorMessage(isBlocked ? "unblock" : "block", result.error.message),
+        "Could not update block status.",
+      );
       return;
     }
     setIsBlocked(!isBlocked);
     showToast(isBlocked ? "Reader unblocked." : "Reader blocked. Their profile is hidden from you.");
+  };
+
+  const copyBookLink = async (book: BookActionTarget) => {
+    const url = `${window.location.origin}/works/${book.id}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand("copy");
+        textarea.remove();
+        if (!copied) throw new Error("Copy failed");
+      }
+      showToast("Book link copied to clipboard.");
+    } catch {
+      showToast("Could not copy the link. Please try again.", { tone: "error" });
+    }
+  };
+
+  const togglePinnedBook = async (book: BookActionTarget) => {
+    if (!viewerId || !profile || viewerId !== profile.user_id) return;
+    if (!accountActive) {
+      showToast(
+        "Your account cannot manage books right now. Contact ReadIt support if you think this is a mistake.",
+        { tone: "error" },
+      );
+      return;
+    }
+    if (pinUpdatingBookId) return;
+
+    const nextPinned = !book.pinned_at;
+    setPinUpdatingBookId(book.id);
+    try {
+      const { data, error } = await supabase.rpc("set_my_uploaded_work_pinned", {
+        p_work_id: book.id,
+        p_pinned: nextPinned,
+      });
+      if (error) {
+        if (isMissingBookActionSetup(error)) {
+          showToast("Book pinning is temporarily unavailable. Please try again later.", { tone: "error" });
+        } else {
+          showErrorToast(error.message, "Could not update the pinned book. Please try again.");
+        }
+        return;
+      }
+      const pinnedAt = nextPinned
+        ? (typeof data === "string" ? data : new Date().toISOString())
+        : null;
+      setWorks((current) => current.map((item) => (
+        item.id === book.id ? { ...item, pinned_at: pinnedAt } : item
+      )));
+      setContextMenu((current) => (
+        current && current.book.id === book.id
+          ? { ...current, book: { ...current.book, pinned_at: pinnedAt } }
+          : current
+      ));
+      showToast(
+        nextPinned
+          ? `📌 “${book.title}” pinned to the top of your profile.`
+          : `“${book.title}” unpinned.`,
+      );
+    } catch (pinError) {
+      showErrorToast(
+        pinError instanceof Error ? pinError.message : "",
+        "Could not update the pinned book. Please try again.",
+      );
+    } finally {
+      setPinUpdatingBookId(null);
+    }
+  };
+
+  const confirmDeleteBook = async () => {
+    const target = deleteTarget;
+    if (!target || deletingBook) return;
+    if (!viewerId || !profile || viewerId !== profile.user_id) {
+      setDeleteTarget(null);
+      return;
+    }
+    if (!accountActive) {
+      setDeleteTarget(null);
+      showToast(
+        "Your account cannot delete books right now. Contact ReadIt support if you think this is a mistake.",
+        { tone: "error" },
+      );
+      return;
+    }
+
+    setDeletingBook(true);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) {
+        setDeleteTarget(null);
+        showErrorToast(sessionError?.message ?? "", "Your session expired. Sign in again.");
+        return;
+      }
+
+      let response: Response;
+      try {
+        response = await fetch("/api/delete-book", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${sessionData.session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ work_id: target.id }),
+        });
+      } catch {
+        setDeleteTarget(null);
+        showToast("Could not connect to the book deletion service. Check your connection and try again.", {
+          tone: "error",
+        });
+        return;
+      }
+
+      let result: { error?: unknown } = {};
+      try {
+        result = await response.json() as typeof result;
+      } catch {
+        // Keep the fallback message below when the service returns non-JSON.
+      }
+      if (!response.ok) {
+        setDeleteTarget(null);
+        showErrorToast(
+          typeof result.error === "string" ? result.error : "",
+          "Could not delete this book. Please try again.",
+        );
+        return;
+      }
+
+      setWorks((current) => current.filter((item) => item.id !== target.id));
+      setProgress((current) => current.filter((item) => item.work_id !== target.id));
+      setCounts((current) => ({ ...current, works: Math.max(0, current.works - 1) }));
+      setDeleteTarget(null);
+      setContextMenu((current) => (current?.book.id === target.id ? null : current));
+      showToast(`“${target.title}” was permanently deleted.`);
+    } catch (deleteError) {
+      setDeleteTarget(null);
+      showErrorToast(
+        deleteError instanceof Error ? deleteError.message : "",
+        "Could not delete this book. Please try again.",
+      );
+    } finally {
+      setDeletingBook(false);
+    }
   };
 
   if (loading) {
@@ -451,7 +751,8 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
     return (
       <main className="mx-auto min-h-screen max-w-4xl px-4 py-12 text-slate-100 sm:px-8">
         <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
-          <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+          <h1 className="text-xl font-bold text-white">Profile unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">We could not load this profile right now.</p>
           {!viewerId && (
             <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
               Log in
@@ -464,6 +765,9 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
 
   const isOwnProfile = viewerId === profile.user_id;
   const blockedProfile = isBlocked && !isOwnProfile;
+  const profileTabs: Array<[ProfileTab, string]> = isOwnProfile
+    ? [["shelves", "Shelves"], ["books", "Books"]]
+    : [["shelves", "Shelves"]];
   const progressBooks = progress.flatMap((item) => item.works
     ? [{
         id: item.work_id,
@@ -475,6 +779,66 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   const dismissVerifiedBanner = () => {
     window.localStorage.setItem(`readit-verified-banner:${profile.user_id}`, "1");
     setShowVerifiedBanner(false);
+  };
+  const handleBookContextMenu = (book: ShelfBook, position: { x: number; y: number }) => {
+    if (!isOwnProfile) return;
+    setContextMenu({ book, x: position.x, y: position.y });
+  };
+  const contextMenuItems: BookMenuItem[] = contextMenu
+    ? [
+        {
+          id: "read",
+          label: "Read now",
+          icon: "read",
+          onSelect: () => {
+            router.push(`/works/${contextMenu.book.id}/read`);
+          },
+        },
+        {
+          id: "pin",
+          label: pinUpdatingBookId === contextMenu.book.id
+            ? "Updating pin..."
+            : contextMenu.book.pinned_at
+              ? "Unpin book"
+              : "Pin book",
+          icon: contextMenu.book.pinned_at ? "unpin" : "pin",
+          disabled: pinUpdatingBookId === contextMenu.book.id,
+          onSelect: () => togglePinnedBook(contextMenu.book),
+        },
+        {
+          id: "open",
+          label: "Open book page",
+          icon: "book",
+          onSelect: () => {
+            router.push(`/works/${contextMenu.book.id}`);
+          },
+        },
+        {
+          id: "copy",
+          label: "Copy link",
+          icon: "link",
+          onSelect: () => copyBookLink(contextMenu.book),
+        },
+        {
+          id: "edit",
+          label: "Edit book details",
+          icon: "edit",
+          onSelect: () => {
+            router.push("/dashboard#uploaded-books-heading");
+          },
+        },
+        {
+          id: "delete",
+          label: "Delete book",
+          icon: "trash",
+          tone: "danger",
+          dividerBefore: true,
+          onSelect: () => setDeleteTarget(contextMenu.book),
+        },
+      ]
+    : [];
+  const cancelDelete = () => {
+    if (!deletingBook) setDeleteTarget(null);
   };
 
   return (
@@ -653,7 +1017,12 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-bold text-white">Your profile is verified</h2>
             <p className="mt-1 text-sm leading-6 text-slate-300">
-              The blue verified badge now appears beside your name across ReadIt. Thanks for being part of the community.
+              The blue badge now appears beside your name across ReadIt. It is a ReadIt platform designation,
+              not legal proof of identity.{" "}
+              <Link href="/verification" className="font-semibold text-blue-200 underline decoration-blue-300/40 underline-offset-2 transition hover:text-blue-100">
+                Learn how verification works
+              </Link>
+              .
             </p>
           </div>
           <button
@@ -666,12 +1035,6 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
         </section>
       )}
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-          {error}
-        </p>
-      )}
-
       {blockedProfile ? (
         <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-6 text-sm text-slate-300">
           You blocked this reader. Unblock them to view their profile content.
@@ -679,10 +1042,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       ) : (
         <>
           <nav aria-label="Profile sections" className="mt-7 flex gap-7 overflow-x-auto border-b border-white/10">
-            {([
-              ["shelves", "Shelves"],
-              ["books", "Books"],
-            ] as const).map(([tab, label]) => (
+            {profileTabs.map(([tab, label]) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -703,28 +1063,58 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
               {isOwnProfile && (
                 <BookShelf title="In progress" books={progressBooks} />
               )}
-              <BookShelf title="Published books" books={works} />
+              <BookShelf
+                title="Published books"
+                books={sortedWorks}
+                onBookContextMenu={isOwnProfile ? handleBookContextMenu : undefined}
+              />
             </>
           )}
 
-          {activeTab === "books" && (
-            isOwnProfile ? (
-              <>
-                <BookShelf
-                  title="Books in progress"
-                  books={progressBooks}
-                  action={{ href: "/upload", label: "Upload a book" }}
-                />
-                <BookShelf title="Books you uploaded" books={works} />
-              </>
-            ) : (
-              <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-5 text-sm text-slate-400">
-                Books in progress are only visible to the profile owner.
-              </p>
-            )
+          {activeTab === "books" && isOwnProfile && (
+            <>
+              <BookShelf
+                title="Books in progress"
+                books={progressBooks}
+                action={{ href: "/upload", label: "Upload a book" }}
+              />
+              <BookShelf
+                title="Books you uploaded"
+                books={sortedWorks}
+                onBookContextMenu={handleBookContextMenu}
+              />
+            </>
           )}
         </>
       )}
+
+      <BookContextMenu
+        open={Boolean(contextMenu)}
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        title={contextMenu?.book.title ?? ""}
+        subtitle={contextMenu?.book.pinned_at ? "Uploaded by you · Pinned" : "Uploaded by you"}
+        items={contextMenuItems}
+        onClose={closeContextMenu}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Are you sure?"
+        description={deleteTarget ? (
+          <>
+            Delete{" "}
+            <span className="font-semibold text-white">“{deleteTarget.title}”</span>{" "}
+            permanently? This removes the book, its chapters and pages, reviews, likes, reading progress,
+            and shelves from ReadIt. This can’t be undone.
+          </>
+        ) : null}
+        confirmLabel={deletingBook ? "Deleting..." : "Yes, delete book"}
+        cancelLabel="No, keep it"
+        tone="danger"
+        busy={deletingBook}
+        onConfirm={confirmDeleteBook}
+        onCancel={cancelDelete}
+      />
     </main>
   );
 }

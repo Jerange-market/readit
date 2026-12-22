@@ -6,9 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "check:supabase": "node scripts/check-supabase-readiness.mjs"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/supabase-js": "^2.120.0",
     "mammoth": "^1.13.1",
     "next": "16.5.1",

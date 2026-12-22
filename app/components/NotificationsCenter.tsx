@@ -16,7 +16,7 @@ import {
   type UserNotification,
 } from "../lib/notifications";
 import NotificationMessage from "./NotificationMessage";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 const PAGE_SIZE = 50;
 
@@ -30,18 +30,16 @@ export default function NotificationsCenter() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState<NotificationFilter>("all");
-  const [error, setError] = useState("");
   const loadedLimitRef = useRef(PAGE_SIZE);
 
   const loadFirstPage = useCallback(async (userIdToLoad: string, limit = PAGE_SIZE) => {
     setLoading(true);
-    setError("");
     const [pageResult, countResult] = await Promise.all([
       loadNotificationsPage(userIdToLoad, limit, 0),
       loadUnreadNotificationCount(userIdToLoad),
     ]);
     if (pageResult.error || countResult.error) {
-      setError(pageResult.error ?? countResult.error ?? "Could not load notifications.");
+      showErrorToast(pageResult.error ?? countResult.error ?? "", "Could not load notifications.");
       setLoading(false);
       return;
     }
@@ -70,7 +68,7 @@ export default function NotificationsCenter() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setSignedIn(false);
         setLoading(false);
         return;
@@ -120,12 +118,11 @@ export default function NotificationsCenter() {
   const loadMore = async () => {
     if (!userId || loadingMore) return;
     setLoadingMore(true);
-    setError("");
     const offset = loadedLimitRef.current;
     const { notifications: more, error: moreError } = await loadNotificationsPage(userId, PAGE_SIZE, offset);
     setLoadingMore(false);
     if (moreError) {
-      setError(moreError);
+      showErrorToast(moreError, "Could not load more notifications.");
       return;
     }
     loadedLimitRef.current = offset + PAGE_SIZE;
@@ -147,7 +144,7 @@ export default function NotificationsCenter() {
       .in("id", unreadIds)
       .eq("user_id", userId);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not update this notification.");
       return false;
     }
     setNotifications((current) => current.map((item) => (
@@ -167,7 +164,7 @@ export default function NotificationsCenter() {
       .in("id", readIds)
       .eq("user_id", userId);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not update this notification.");
       return;
     }
     setNotifications((current) => current.map((item) => (
@@ -205,7 +202,7 @@ export default function NotificationsCenter() {
       .in("id", ids)
       .eq("user_id", userId);
     if (deleteError) {
-      setError(deleteError.message);
+      showErrorToast(deleteError.message, "Could not delete this notification.");
       return;
     }
     setNotifications((current) => current.filter((item) => !ids.includes(item.id)));
@@ -222,7 +219,7 @@ export default function NotificationsCenter() {
       .eq("user_id", userId)
       .is("read_at", null);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not mark notifications as read.");
       return;
     }
     setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? readAt })));
@@ -241,7 +238,7 @@ export default function NotificationsCenter() {
       .eq("user_id", userId)
       .not("read_at", "is", null);
     if (deleteError) {
-      setError(deleteError.message);
+      showErrorToast(deleteError.message, "Could not clear read notifications.");
       return;
     }
     setNotifications((current) => current.filter((item) => !item.read_at));
@@ -265,8 +262,7 @@ export default function NotificationsCenter() {
     return (
       <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10 text-slate-100">
         <h1 className="text-3xl font-bold text-white">Notifications</h1>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-        {!error && <p className="mt-3 text-slate-400">Log in to see your notifications.</p>}
+        <p className="mt-3 text-slate-400">Log in to see your notifications.</p>
         <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">
           Log in
         </Link>
@@ -304,8 +300,6 @@ export default function NotificationsCenter() {
           </button>
         </div>
       </div>
-
-      {error && <p role="alert" className="mt-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
 
       <nav aria-label="Notification filters" className="mt-6 flex flex-wrap gap-2">
         {NOTIFICATION_FILTERS.map((item) => (

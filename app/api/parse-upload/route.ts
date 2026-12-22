@@ -117,10 +117,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof BookFileParseError) {
       if (error.cause) console.error("Could not parse a moderator-reviewed upload:", error.cause);
-      return Response.json({ error: error.message }, { status: error.status });
+      return Response.json({ error: error.message, code: error.code }, { status: error.status });
     }
     console.error("Could not parse a moderator-reviewed upload:", error);
-    return Response.json({ error: "The file could not be read. Check the file format and try again." }, { status: 422 });
+    return Response.json({ error: "The file could not be read.", code: "BOOK_PARSE_FAILED" }, { status: 422 });
   }
 
   return Response.json({ pages, warnings });

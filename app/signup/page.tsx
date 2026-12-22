@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { friendlyAuthError, PRIVACY_VERSION, TERMS_VERSION } from "../authConfig";
 import AuthShell from "../components/AuthShell";
 import { LEGAL_LINKS } from "../lib/legalLinks";
+import { showErrorToast } from "../lib/toast";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -19,24 +20,22 @@ export default function SignupPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg("");
 
     const normalizedUsername = username.trim().toLowerCase();
     if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
-      setErrorMsg("Usernames must be 3–30 characters and use only letters, numbers, or underscores.");
+      showErrorToast("Usernames must be 3–30 characters and use only letters, numbers, or underscores.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setErrorMsg("Passwords do not match.");
+      showErrorToast("Passwords do not match.");
       return;
     }
     if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
-      setErrorMsg("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
+      showErrorToast("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
       return;
     }
 
@@ -48,11 +47,11 @@ export default function SignupPage() {
         { candidate_username: normalizedUsername },
       );
       if (availabilityError) {
-        setErrorMsg(availabilityError.message);
+        showErrorToast(availabilityError.message, "Could not check whether that username is available.");
         return;
       }
       if (!usernameAvailable) {
-        setErrorMsg("That username is already taken. Please choose another one.");
+        showErrorToast("That username is already taken. Please choose another one.");
         return;
       }
 
@@ -72,10 +71,11 @@ export default function SignupPage() {
       if (error) {
         console.error("Supabase signup failed:", error);
         const message = error.message.toLowerCase();
-        setErrorMsg(
+        showErrorToast(
           message.includes("profiles_username_ci_unique") || message.includes("duplicate key")
             ? "That username is already taken. Please choose another one."
             : friendlyAuthError(error.message),
+          "Could not create your account. Please try again.",
         );
         return;
       }
@@ -84,11 +84,12 @@ export default function SignupPage() {
         router.replace("/me");
         return;
       }
-      setErrorMsg(
-        "Supabase is still requiring email verification. Turn off Confirm email in Supabase Auth settings to allow direct signup and sign-in.",
-      );
+      showErrorToast("Supabase is still requiring email verification. Turn off Confirm email in Supabase Auth settings to allow direct signup and sign-in.");
     } catch (signupError) {
-      setErrorMsg(signupError instanceof Error ? signupError.message : "Could not create your account. Please try again.");
+      showErrorToast(
+        signupError instanceof Error ? signupError.message : "",
+        "Could not create your account. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -104,12 +105,6 @@ export default function SignupPage() {
           <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Create your account</h1>
           <p className="mt-2 text-sm leading-6 text-slate-400">Join thousands of readers today.</p>
         </div>
-
-        {errorMsg && (
-          <div role="alert" className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm font-medium text-rose-200">
-            {errorMsg}
-          </div>
-        )}
 
         <form onSubmit={handleSignup} className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">

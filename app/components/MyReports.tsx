@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase";
+import { showErrorToast } from "../lib/toast";
 
 type Report = {
   id: string;
@@ -20,7 +21,6 @@ export default function MyReports() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -28,7 +28,7 @@ export default function MyReports() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setSignedIn(false);
         setLoading(false);
         return;
@@ -46,7 +46,7 @@ export default function MyReports() {
         .order("created_at", { ascending: false });
       if (!active) return;
       if (reportsError) {
-        setError(reportsError.message);
+        showErrorToast(reportsError.message, "Could not load your reports.");
         setLoading(false);
         return;
       }
@@ -57,7 +57,7 @@ export default function MyReports() {
         const { data: works, error: worksError } = await supabase.from("works").select("id, title").in("id", workIds);
         if (!active) return;
         if (worksError) {
-          setError(worksError.message);
+          showErrorToast(worksError.message, "Could not load the reported books.");
           setLoading(false);
           return;
         }
@@ -86,8 +86,7 @@ export default function MyReports() {
     return (
       <main className="mx-auto min-h-[70vh] max-w-4xl px-4 py-10 text-slate-100">
         <h1 className="text-3xl font-bold text-white">My reports</h1>
-        {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-        {!error && <p className="mt-3 text-slate-400">Log in to see reports you submitted.</p>}
+        <p className="mt-3 text-slate-400">Log in to see reports you submitted.</p>
         <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 hover:text-blue-200 hover:underline">Log in</Link>
       </main>
     );
@@ -97,7 +96,6 @@ export default function MyReports() {
     <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-slate-100 sm:px-8">
       <h1 className="text-3xl font-bold tracking-tight text-white">My reports</h1>
       <p className="mt-2 text-slate-400">Only you and ReadIt moderators can see the reports you submit.</p>
-      {error && <p role="alert" className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
       {reports.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">You haven’t submitted any reports.</p>
       ) : (

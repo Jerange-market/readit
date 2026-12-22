@@ -15,7 +15,7 @@ import {
   type UserNotification,
 } from "../lib/notifications";
 import NotificationMessage from "./NotificationMessage";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 export default function NotificationBell({ userId }: { userId: string }) {
   const router = useRouter();
@@ -23,7 +23,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<UserNotification[]>([]);
   const knownIdsRef = useRef<Set<string>>(new Set());
@@ -78,7 +77,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
 
   const loadNotifications = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
-    setError("");
 
     const [pageResult, countResult] = await Promise.all([
       loadNotificationsPage(userId, 50, 0),
@@ -87,7 +85,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
 
     if (pageResult.error || countResult.error) {
       if (!silent) {
-        setError(pageResult.error ?? countResult.error ?? "Could not load notifications.");
+        showErrorToast(pageResult.error ?? countResult.error ?? "", "Could not load notifications.");
       }
       setLoading(false);
       return;
@@ -176,7 +174,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
       .in("id", unreadIds)
       .eq("user_id", userId);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not update this notification.");
       return false;
     }
     setNotifications((current) => current.map((item) => (
@@ -190,7 +188,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
     const markedRead = await markGroupRead(group);
     if (!markedRead) return;
     if (group.unavailable) {
-      setError("This book is no longer available.");
+      showToast("This book is no longer available.", { tone: "info" });
       return;
     }
     setOpen(false);
@@ -205,7 +203,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
       .eq("user_id", userId)
       .is("read_at", null);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not mark notifications as read.");
       return;
     }
     setNotifications((current) => current.map((item) => ({ ...item, read_at: item.read_at ?? readAt })));
@@ -287,11 +285,6 @@ export default function NotificationBell({ userId }: { userId: string }) {
             </Link>
           </div>
 
-          {error && (
-            <p role="alert" className="m-2 rounded-xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-xs text-rose-200">
-              {error}
-            </p>
-          )}
           {loading && notifications.length === 0 && <p className="p-4 text-sm text-slate-400">Loading notifications...</p>}
           {!loading && notifications.length === 0 && (
             <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">

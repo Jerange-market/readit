@@ -31,6 +31,18 @@ use Supabase. Apply the migrations in order in the Supabase SQL Editor:
 24. [`202612210003_follow_requirements.sql`](./supabase/migrations/202612210003_follow_requirements.sql)
 25. [`202612210004_follow_access_and_scale.sql`](./supabase/migrations/202612210004_follow_access_and_scale.sql)
 26. [`202612210005_instant_book_publishing.sql`](./supabase/migrations/202612210005_instant_book_publishing.sql)
+27. [`202612220001_active_account_full_access.sql`](./supabase/migrations/202612220001_active_account_full_access.sql)
+28. [`202612220002_book_formatting_and_pagination.sql`](./supabase/migrations/202612220002_book_formatting_and_pagination.sql)
+29. [`202612220003_book_profile_actions.sql`](./supabase/migrations/202612220003_book_profile_actions.sql)
+30. [`202612220004_release_hardening.sql`](./supabase/migrations/202612220004_release_hardening.sql)
+31. [`202612220005_final_review_publishing.sql`](./supabase/migrations/202612220005_final_review_publishing.sql)
+
+After configuring `.env.local`, `npm run check:supabase` checks the configured
+Supabase project for the database objects added by the recent migrations
+without printing any keys. `npm run check` runs TypeScript, ESLint, and a
+production build. The full release checklist, including production-only email,
+backup, monitoring, and smoke-test steps, is in
+[`docs/RELEASE_READINESS.md`](./docs/RELEASE_READINESS.md).
 
 The first migration expects the existing `public.works` catalog table and a
 Supabase Auth project. The second creates a public profile-picture bucket with
@@ -79,7 +91,9 @@ server, and publishes the resulting book without a manual review queue. Active
 accounts can upload; the older quarantine and moderator-approval path remains in
 the database for legacy pending submissions. No malware scanner or AI moderation
 service is configured by this repository, so validation is limited to file
-signatures, size limits, and readable-text extraction. Readers can still report
+signatures, size limits, and readable-text extraction. Parser failures show a
+short code in the toast, such as `PDF_PASSWORD` or `PDF_INVALID`, so file issues
+can be diagnosed without the server console. Readers can still report
 books and submit copyright claims, and moderators handle those reports at
 `/admin/reports`. If a trusted scanner is deployed later, its server-side
 integration can call `public.record_upload_scan_result` with the Supabase
@@ -88,13 +102,58 @@ application.
 
 The twenty-sixth migration switches new uploads to instant publishing: active
 accounts can submit, the book file limit is 10 MB, and the owner-authorized
-`publish_my_upload` function creates the public work, chapter, and pages. The
+`publish_my_upload` function creates the public work, chapters, and pages. The
 upload stays private in storage; only the extracted book text is published.
 ReadIt has no payment or checkout flow for publishing.
 
-Authors can edit the metadata of their published books or withdraw them from
-public reading; withdrawal keeps the book record and content rather than
-deleting it. Readers can report a book or submit a private copyright claim at
+The twenty-eighth migration adds automatic book formatting support. Uploaded
+TXT, PDF, and DOCX files are normalized into readable paragraphs, detected
+chapter headings (such as `Chapter One: The Unknown Number`) become chapters,
+and the text is split into pages sized for the reader instead of one giant
+"Full text" page. The same migration adds `republish_my_upload`, which lets the
+uploader rebuild an already-published upload from its original file. Existing
+published uploads show a **Reformat book** button under **My submissions** on
+the upload page; when more than one exists, **Reformat all** rebuilds them
+sequentially after a confirmation. Migration 27 and migration 28 should both be
+applied for full active-account access and formatted book uploads.
+
+The twenty-ninth migration adds right-click book actions on your own profile.
+Right-clicking an uploaded book card, or choosing its **•••** actions button,
+opens a menu with **Read now**, **Pin book / Unpin book**, **Open book page**,
+**Copy link**, **Edit book details**, and **Delete book**. Pinned books stay at
+the top of the profile and display a pin badge. Deleting a book shows an
+**Are you sure?** popup with **No, keep it** and **Yes, delete book** choices.
+Confirmed deletion permanently removes the work and its chapters, pages,
+reviews, likes, reading progress, shelves, saved quotes, reports, catalog
+links, and linked upload record from the database; private upload files are
+cleaned up best-effort. Both pinning and deletion are owner-only, require an
+active account, and are enforced by database functions.
+
+The thirtieth migration adds release hardening. Uploads now carry a SHA-256
+file digest so the same account cannot upload the same book repeatedly while an
+earlier copy is pending or published. A private rate-limit ledger and database
+triggers limit mass uploads, reports, reviews, likes, and follows. Page content
+is checked for unsupported control characters, bidirectional overrides, and
+invisible-character abuse before it becomes readable. The blue verification
+badge is documented at `/verification` as a ReadIt platform designation, not
+legal proof of identity. The security rationale and residual risks are recorded
+in [`docs/SECURITY_DECISION_INSTANT_PUBLISHING.md`](./docs/SECURITY_DECISION_INSTANT_PUBLISHING.md).
+
+The thirty-first migration adds controlled final-review publishing. A new
+upload is a private draft; the server validates the file, parses it, records a
+basic local scan, and stores formatted pages. The author then reviews metadata,
+cover, chapter names, the first-page preview, text-to-speech, rights, Terms, and
+Privacy at `/uploads/[id]/review`. Publishing uses a fast owner-only database
+gate that reads only server-stored pages and records scan, rights, terms,
+duplicate, and rate-limit checks. Legacy pending uploads and the existing admin
+approval queue remain available. Set `INSTANT_PUBLISH_ENABLED=false` to force
+new publish requests into moderator review. The formal decision is in
+[`docs/RELEASE_SIGNOFF_INSTANT_PUBLISH.md`](./docs/RELEASE_SIGNOFF_INSTANT_PUBLISH.md).
+
+Authors can edit the metadata of their published books, pin them, delete them
+permanently from their profile, or withdraw them from public reading;
+withdrawal keeps the book record and content rather than deleting it. Readers
+can report a book or submit a private copyright claim at
 the book page, then track the outcome at `/reports`. Moderators handle these at
 `/admin/reports`. The notification bell stores follow, like, review, upload-decision,
 report-status, verification, and moderation-queue notifications in the database.
@@ -133,13 +192,13 @@ ISBN-aware ReadIt search, normalized author metadata, full edition persistence,
 curated read/buy/library links, and catalog cover attribution/storage support.
 The seventeenth migration lets moderators add, edit, and remove those links;
 database RLS prevents non-moderators from changing them.
-The eighteenth migration replaces the email-confirmation-based reader check with
-a manual `profiles.is_verified` flag. Administrators verify or unverify readers
-in the Supabase SQL Editor by username. Existing profiles start unverified;
-verify your own account and any trusted accounts after applying the migration.
-The nineteenth migration grants public read access only to `profiles.is_verified`
-so the blue verified tick can appear beside a verified reader's username on their
-profile page. The flag remains administrator-controlled; readers cannot update it.
+The eighteenth migration adds the administrator-controlled `profiles.is_verified`
+flag that controls the optional blue verified badge. The nineteenth migration grants
+public read access to that badge flag so the tick can appear beside a verified
+reader's username on their profile page, search results, follower/following lists,
+the For You Page, book pages and reviews, navigation, and My Library. The flag remains
+administrator-controlled and readers cannot update it. The twenty-seventh migration
+ensures this badge does not restrict any active account from using app features.
 Elsewhere in the app the tick appears beside the reader's display name, including
 search results, follower/following lists, the For You Page, book pages and
 reviews, navigation, and My Library.
@@ -171,9 +230,18 @@ Notification preferences (`likes`, `follows`, and `reviews`) and browser
 notification controls now live on the `/settings` page. Browser notifications
 use the browser Notification API for important updates while ReadIt is open; no
 email or closed-tab push provider is configured by this repository. Action
-feedback and new-notification alerts appear as small bottom-centered rounded toast
-popups with a close button and auto-dismiss after 15 seconds instead of inline
-success banners; form and load errors remain inline where context is needed.
+feedback, new-notification alerts, errors, warnings, and conditional migration notices
+appear as small bottom-centered rounded toast popups with a close button that
+auto-dismiss after 15 seconds instead of inline error banners. Raw SQL, schema-cache,
+and RLS failures are mapped to short user-friendly messages where possible. Full-page
+fallbacks remain only when page content cannot load. Every active account can use
+all reader, library, upload, and publishing features. Manual profile verification
+only controls the optional blue badge and no longer gates any action. The
+twenty-seventh migration updates the legacy `is_verified_reader()` permission helper
+to match active-account status, opening all existing RLS policies and RPCs in one
+place. The twenty-eighth migration keeps publishing and reformatting available
+to every active account. Suspended and banned accounts remain blocked until
+restored by an administrator.
 
 The twenty-third migration adds profile identity change cooldowns. Readers can
 change their username once every 30 days and their display name once every 7
@@ -267,12 +335,16 @@ deployment environment) and set:
   **Books API** under **APIs & Services > Library** (API Library), then create
   an API key under **APIs & Services > Credentials**. Restrict the key to the
   Books API where possible. Never prefix it with `NEXT_PUBLIC_`.
-- `SUPABASE_SERVICE_ROLE_KEY` (optional): when set, recent external search
-  responses are cached temporarily in the private `book_search_cache` table.
-  Find it in the Supabase Dashboard under **Project Settings > API >
-  service_role**. This key bypasses Row Level Security and must remain
-  server-only; never expose it to a browser or prefix it with `NEXT_PUBLIC_`.
-  Without it, search still works and relies on Next.js fetch caching.
+- `SUPABASE_SERVICE_ROLE_KEY` (recommended for creator publishing): required by
+  the final-review validation routes to record server-verified parsed pages,
+  and used to clean up public cover objects after a book is deleted. It also
+  enables the external-search cache. Find it in the Supabase Dashboard under
+  **Project Settings > API > service_role**. This key bypasses Row Level
+  Security and must remain server-only; never expose it to a browser or prefix
+  it with `NEXT_PUBLIC_`. Without it, search still works, but final-review
+  validation and public-cover cleanup return a clear configuration error.
+- `INSTANT_PUBLISH_ENABLED` (optional, server-only): defaults to `true`. Set it
+  to `false` to force publish requests into moderator review instead.
 - `OPEN_LIBRARY_CONTACT_URL` (optional): contact URL included in the Open
   Library User-Agent header; defaults to `https://readit.app`. Open Library is
   free and does not require an API key. Set your own contact or project URL
@@ -295,10 +367,12 @@ set role = 'admin'
 where username = 'your-username';
 ```
 
-Reader verification is manual and administrator-controlled. After applying
-migration 20, administrators can use `/admin/users` to search for an account and
-choose **Verify**, **Unverify**, **Suspend account**, **Ban account**, or
-**Restore account**. The same actions are available in the Supabase SQL Editor
+The blue verified badge is manual and administrator-controlled. It is cosmetic and
+does not gate any account feature. It is a ReadIt platform designation, not legal
+proof of identity; the criteria and workflow are documented at `/verification`.
+After applying migration 20, administrators can
+use `/admin/users` to search for an account and choose **Verify**, **Unverify**,
+**Suspend account**, **Ban account**, or **Restore account**. The same actions are available in the Supabase SQL Editor
 with the reader's exact `profiles.username` (usernames are stored lowercase):
 
 ```sql
@@ -333,11 +407,11 @@ from public.profiles
 order by username;
 ```
 
-Active accounts can follow and be followed and block readers without manual
-verification; follower and following lists have no per-account cap. Verified
-active accounts can also like and review books, upload books, submit reports,
-add catalog books, save reading progress, and manage shelves and saved quotes.
-Unverified accounts can still sign in, browse, and read. Suspended and banned
+Every active account can follow and be followed, block readers, like and review
+books, upload and publish books, edit, pin, delete, or withdraw their own published
+books, submit reports, add catalog books, save reading progress, and manage shelves
+and saved quotes without manual verification; follower and following lists have no
+per-account cap. Manual verification only adds the optional blue badge. Suspended and banned
 accounts are signed out by the app and blocked from protected actions until an
 administrator restores them.
 
@@ -354,11 +428,12 @@ The user upload page is `/upload`; moderators use `/admin/uploads` and
 `/admin/reports`, and administrators manage verification and account access at
 `/admin/users` after applying migration 20. Legal pages are hosted at
 `https://jerange-market.github.io/readit-legal/` (Terms & Conditions, Privacy
-Policy, Content Policy, and About Us). The legacy `/privacy`, `/terms`, and
-`/upload-agreement` routes redirect to the matching external pages. The upload
-workflow requires a rights attestation but does not independently verify
-ownership. Books are published immediately after text validation; reports and
-copyright claims remain available for post-publication moderation.
+Policy, Content Policy, About Us, and Support). The legacy `/privacy`, `/terms`,
+and `/upload-agreement` routes redirect to the matching external pages. The
+upload workflow requires a rights attestation but does not independently verify
+ownership. Books are published immediately after the author completes final
+review and the server-side validation gate; reports and copyright claims remain
+available for post-publication moderation.
 
 The migration adds Row Level Security policies and keeps profile email addresses
 out of client-readable columns. Sign-in currently uses email, not username.
@@ -402,9 +477,10 @@ ReadIt does not offer Google or any other social sign-in.
   session on `/reset-password`.
 
 For moderator access, assign `role = 'moderator'` or `role = 'admin'` using the
-trusted SQL Editor. Reader verification is separate from sign-in email
-confirmation; grant it with `is_verified = true` as shown above. To suspend an
-account, set its `account_status` to `'suspended'`; to ban it, use `'banned'`;
+trusted SQL Editor. The verified badge is separate from sign-in email confirmation;
+grant it with `is_verified = true` as shown above if desired. It only controls the
+blue badge and does not restrict active accounts from using features. To suspend
+an account, set its `account_status` to `'suspended'`; to ban it, use `'banned'`;
 set it back to `'active'` to restore access. Administrators can perform the same
 actions at `/admin/users` after applying migration 20.
 

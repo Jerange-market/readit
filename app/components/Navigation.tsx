@@ -9,6 +9,7 @@ import { PRIVACY_VERSION, TERMS_VERSION } from "../authConfig";
 import { LEGAL_LINKS } from "../lib/legalLinks";
 import NotificationBell from "./NotificationBell";
 import VerifiedBadge from "./VerifiedBadge";
+import { showErrorToast } from "../lib/toast";
 import { supabase } from "../supabase";
 
 type HeaderProfile = {
@@ -27,8 +28,6 @@ export default function Navigation() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<HeaderProfile | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuError, setMenuError] = useState("");
-  const [accountNotice, setAccountNotice] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [moderationCounts, setModerationCounts] = useState({ pendingUploads: 0, openReports: 0 });
   const currentUserId = useRef<string | null>(null);
@@ -52,7 +51,7 @@ export default function Navigation() {
         return;
       }
       if (!isActive) {
-        setAccountNotice("This account is suspended, banned, or otherwise unavailable. Contact ReadIt support for help.");
+        showErrorToast("This account is suspended, banned, or otherwise unavailable. Contact ReadIt support for help.");
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) console.error("Could not sign out unavailable account:", signOutError.message);
         router.replace("/");
@@ -65,7 +64,7 @@ export default function Navigation() {
       });
       if (!active || currentUserId.current !== userId) return;
       if (consentError) {
-        setAccountNotice(`Could not verify account acceptance: ${consentError.message}`);
+        showErrorToast(consentError.message, "Could not verify account acceptance.");
         return;
       }
       if (!consentsComplete && currentPathname.current !== "/auth/consent" && currentPathname.current !== "/auth/callback") {
@@ -139,7 +138,6 @@ export default function Navigation() {
       setIsAdmin(false);
       setModerationCounts({ pendingUploads: 0, openReports: 0 });
       if (sessionUser) {
-        setAccountNotice("");
         window.setTimeout(() => void loadProfile(sessionUser.id), 0);
       }
     };
@@ -184,7 +182,7 @@ export default function Navigation() {
     let active = true;
     const loadModerationCounts = async () => {
       const [uploadsResult, reportsResult] = await Promise.all([
-        supabase.from("uploads").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        supabase.from("uploads").select("id", { count: "exact", head: true }).in("status", ["pending", "quarantined"]),
         supabase.from("content_reports").select("id", { count: "exact", head: true }).in("status", ["submitted", "in_review"]),
       ]);
       if (!active) return;
@@ -230,7 +228,7 @@ export default function Navigation() {
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
-      setMenuError(error.message);
+      showErrorToast(error.message, "Could not log out.");
       return;
     }
     setMenuOpen(false);
@@ -265,10 +263,7 @@ export default function Navigation() {
               aria-expanded={menuOpen}
               aria-controls="readit-navigation-menu"
               title="Open menu"
-              onClick={() => {
-                setMenuError("");
-                setMenuOpen((open) => !open);
-              }}
+              onClick={() => setMenuOpen((open) => !open)}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.035] text-slate-300 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -308,12 +303,6 @@ export default function Navigation() {
           </div>
         </div>
       </nav>
-
-      {accountNotice && (
-        <p role="status" className="border-b border-amber-400/20 bg-amber-400/10 px-4 py-2 text-center text-sm text-amber-200">
-          {accountNotice}
-        </p>
-      )}
 
       {menuOpen && (
         <div className="fixed inset-0 z-[60]">
@@ -474,8 +463,6 @@ export default function Navigation() {
                 Content Policy
               </Link>
             </nav>
-
-            {menuError && <p role="alert" className="mt-3 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{menuError}</p>}
 
             {accountReady && (
               <div className="mt-auto flex items-center gap-3 border-t border-white/[0.08] pt-5">

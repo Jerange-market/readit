@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../supabase";
-import { showToast } from "../lib/toast";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type EditableProfile = {
   user_id: string;
@@ -72,7 +72,6 @@ export default function EditProfileForm() {
   const [uploading, setUploading] = useState(false);
   const [backgroundColumnMissing, setBackgroundColumnMissing] = useState(false);
   const [cooldownColumnsMissing, setCooldownColumnsMissing] = useState(false);
-  const [error, setError] = useState("");
   const backgroundInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -82,14 +81,14 @@ export default function EditProfileForm() {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (!active) return;
       if (authError) {
-        setError(authError.message);
+        showErrorToast(authError.message, "Could not check your sign-in state.");
         setLoading(false);
         return;
       }
 
       const user = authData.user;
       if (!user) {
-        setError("Sign in to edit your profile.");
+        showErrorToast("Sign in to edit your profile.");
         setLoading(false);
         return;
       }
@@ -131,12 +130,12 @@ export default function EditProfileForm() {
 
       if (!active) return;
       if (profileResult.error) {
-        setError(profileResult.error.message);
+        showErrorToast(profileResult.error.message, "Could not load your profile.");
         setLoading(false);
         return;
       }
       if (!profileResult.data) {
-        setError("Your profile could not be found.");
+        showErrorToast("Your profile could not be found.");
         setLoading(false);
         return;
       }
@@ -155,6 +154,13 @@ export default function EditProfileForm() {
       setIsPrivate(loadedProfile.is_private);
       setBackgroundColumnMissing(missingBackgroundColumn);
       setCooldownColumnsMissing(missingCooldownColumns);
+      const migrationNotices = [
+        missingBackgroundColumn ? BACKGROUND_MIGRATION_HINT : "",
+        missingCooldownColumns ? PROFILE_CHANGE_MIGRATION_HINT : "",
+      ].filter(Boolean);
+      if (migrationNotices.length > 0) {
+        showToast(migrationNotices.join(" "), { tone: "error" });
+      }
       setLoading(false);
     };
 
@@ -170,16 +176,15 @@ export default function EditProfileForm() {
     if (!file || !profile) return;
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setError("Choose a JPG, PNG, or WebP image.");
+      showErrorToast("Choose a JPG, PNG, or WebP image.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setError("The profile picture must be 5 MB or smaller.");
+      showErrorToast("The profile picture must be 5 MB or smaller.");
       return;
     }
 
     setUploading(true);
-    setError("");
 
     const { error: uploadError } = await supabase.storage
       .from("profile-pictures")
@@ -191,7 +196,7 @@ export default function EditProfileForm() {
 
     if (uploadError) {
       setUploading(false);
-      setError(uploadError.message);
+      showErrorToast(uploadError.message, "Could not upload your profile picture.");
       return;
     }
 
@@ -206,7 +211,7 @@ export default function EditProfileForm() {
 
     setUploading(false);
     if (updateError) {
-      setError(updateError.message);
+      showErrorToast(updateError.message, "Could not update your profile picture.");
       return;
     }
 
@@ -222,21 +227,20 @@ export default function EditProfileForm() {
     if (!file || !profile) return;
 
     if (backgroundColumnMissing) {
-      setError(BACKGROUND_MIGRATION_HINT);
+      showErrorToast(BACKGROUND_MIGRATION_HINT);
       return;
     }
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setError("Choose a JPG, PNG, or WebP background image.");
+      showErrorToast("Choose a JPG, PNG, or WebP background image.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setError("The background image must be 5 MB or smaller.");
+      showErrorToast("The background image must be 5 MB or smaller.");
       return;
     }
 
     setUploading(true);
-    setError("");
 
     const storagePath = `${profile.user_id}/background`;
     const { error: uploadError } = await supabase.storage
@@ -249,7 +253,7 @@ export default function EditProfileForm() {
 
     if (uploadError) {
       setUploading(false);
-      setError(uploadError.message);
+      showErrorToast(uploadError.message, "Could not upload your profile background.");
       return;
     }
 
@@ -264,9 +268,9 @@ export default function EditProfileForm() {
     if (updateError) {
       if (isMissingBackgroundColumn(updateError)) {
         setBackgroundColumnMissing(true);
-        setError(BACKGROUND_MIGRATION_HINT);
+        showErrorToast(BACKGROUND_MIGRATION_HINT);
       } else {
-        setError(updateError.message);
+        showErrorToast(updateError.message, "Could not update your profile background.");
       }
       return;
     }
@@ -280,12 +284,11 @@ export default function EditProfileForm() {
   const removeBackgroundImage = async () => {
     if (!profile) return;
     if (backgroundColumnMissing) {
-      setError(BACKGROUND_MIGRATION_HINT);
+      showErrorToast(BACKGROUND_MIGRATION_HINT);
       return;
     }
 
     setUploading(true);
-    setError("");
     const { error: updateError } = await supabase
       .from("profiles")
       .update({ background_image_url: null, updated_at: new Date().toISOString() })
@@ -295,9 +298,9 @@ export default function EditProfileForm() {
       setUploading(false);
       if (isMissingBackgroundColumn(updateError)) {
         setBackgroundColumnMissing(true);
-        setError(BACKGROUND_MIGRATION_HINT);
+        showErrorToast(BACKGROUND_MIGRATION_HINT);
       } else {
-        setError(updateError.message);
+        showErrorToast(updateError.message, "Could not remove your profile background.");
       }
       return;
     }
@@ -316,11 +319,11 @@ export default function EditProfileForm() {
 
     const normalizedUsername = username.trim().toLowerCase();
     if (!/^[a-z0-9_]{3,30}$/.test(normalizedUsername)) {
-      setError("Username must be 3–30 characters using only letters, numbers, and underscores.");
+      showErrorToast("Username must be 3–30 characters using only letters, numbers, and underscores.");
       return;
     }
     if (displayName.trim().length > 80 || bio.trim().length > 500) {
-      setError("Name must be 80 characters or fewer and bio 500 characters or fewer.");
+      showErrorToast("Name must be 80 characters or fewer and bio 500 characters or fewer.");
       return;
     }
 
@@ -331,21 +334,20 @@ export default function EditProfileForm() {
       if (usernameChanged) {
         const remaining = getCooldownRemaining(profile.username_changed_at, USERNAME_COOLDOWN_MS);
         if (remaining) {
-          setError(formatCooldownMessage("username", remaining.remainingMs));
+          showErrorToast(formatCooldownMessage("username", remaining.remainingMs));
           return;
         }
       }
       if (displayNameChanged) {
         const remaining = getCooldownRemaining(profile.display_name_changed_at, DISPLAY_NAME_COOLDOWN_MS);
         if (remaining) {
-          setError(formatCooldownMessage("name", remaining.remainingMs));
+          showErrorToast(formatCooldownMessage("name", remaining.remainingMs));
           return;
         }
       }
     }
 
     setSaving(true);
-    setError("");
     const { error: saveError } = await supabase
       .from("profiles")
       .update({
@@ -359,9 +361,12 @@ export default function EditProfileForm() {
 
     setSaving(false);
     if (saveError) {
-      setError(saveError.code === "23505"
-        ? "That username is already taken. Try another one."
-        : saveError.message);
+      showErrorToast(
+        saveError.code === "23505"
+          ? "That username is already taken. Try another one."
+          : saveError.message,
+        "Could not save your profile.",
+      );
       return;
     }
 
@@ -385,7 +390,8 @@ export default function EditProfileForm() {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
         <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
-          <p role="alert" className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">{error}</p>
+          <h1 className="text-xl font-bold text-white">Profile unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Sign in again or reload the page to edit your profile.</p>
           <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
             Log in
           </Link>
@@ -478,22 +484,6 @@ export default function EditProfileForm() {
               )}
             </div>
           </div>
-
-          {backgroundColumnMissing && (
-            <p className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
-              {BACKGROUND_MIGRATION_HINT}
-            </p>
-          )}
-          {cooldownColumnsMissing && (
-            <p className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
-              {PROFILE_CHANGE_MIGRATION_HINT}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-              {error}
-            </p>
-          )}
 
           <form onSubmit={saveProfile} className="mt-7 grid gap-5">
             <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-center">

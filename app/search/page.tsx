@@ -8,7 +8,8 @@ import type { BookSearchResponse, ExternalAuthorResult, ExternalBook } from "../
 import { externalAuthorPath, externalBookKey } from "../lib/bookCatalogTypes";
 import { supabase } from "../supabase";
 import VerifiedBadge from "../components/VerifiedBadge";
-import { showToast } from "../lib/toast";
+import { isActiveReaderAccount } from "../lib/readerEligibility";
+import { showErrorToast, showToast } from "../lib/toast";
 
 type SearchTab = "books" | "authors" | "isbn";
 type SortMode = "relevance" | "newest" | "popular";
@@ -311,7 +312,6 @@ export default function SearchPage() {
   const [pendingImport, setPendingImport] = useState<ExternalBook | null>(null);
   const [loading, setLoading] = useState(true);
   const [externalLoading, setExternalLoading] = useState(false);
-  const [error, setError] = useState("");
   const [externalError, setExternalError] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [savedWorkIds, setSavedWorkIds] = useState<Set<string>>(new Set());
@@ -329,10 +329,12 @@ export default function SearchPage() {
   const loadCatalog = useCallback(async () => {
     try {
       const rows = await loadLocalCatalog();
-      setError("");
       installBooks(rows);
     } catch (catalogError) {
-      setError(catalogError instanceof Error ? catalogError.message : "Could not load the ReadIt catalog.");
+      showErrorToast(
+        catalogError instanceof Error ? catalogError.message : "",
+        "Could not load the ReadIt catalog.",
+      );
       installBooks([]);
     }
     setLoading(false);
@@ -343,13 +345,15 @@ export default function SearchPage() {
     void loadLocalCatalog().then(
       (rows) => {
         if (!active) return;
-        setError("");
         installBooks(rows);
         setLoading(false);
       },
       (catalogError: unknown) => {
         if (!active) return;
-        setError(catalogError instanceof Error ? catalogError.message : "Could not load the ReadIt catalog.");
+        showErrorToast(
+          catalogError instanceof Error ? catalogError.message : "",
+          "Could not load the ReadIt catalog.",
+        );
         installBooks([]);
         setLoading(false);
       },
@@ -432,7 +436,6 @@ export default function SearchPage() {
     const requestId = searchRequest.current + 1;
     searchRequest.current = requestId;
     lastSearchRef.current = `${searchTab}:${normalized.toLowerCase()}`;
-    setError("");
     setExternalError("");
     setAppliedQuery(normalized);
     setSelectedSection("all");
@@ -462,7 +465,7 @@ export default function SearchPage() {
       setExternalSource("");
       setExternalLoading(false);
       setLoading(false);
-      setError("Enter a valid ISBN-10 or ISBN-13. Spaces and hyphens are allowed.");
+      showErrorToast("Enter a valid ISBN-10 or ISBN-13. Spaces and hyphens are allowed.");
       installBooks([]);
       return;
     }
@@ -474,7 +477,7 @@ export default function SearchPage() {
       setExternalSource("");
       setExternalLoading(false);
       setLoading(false);
-      setError("Enter at least 2 characters to search.");
+      showErrorToast("Enter at least 2 characters to search.");
       return;
     }
 
@@ -515,9 +518,11 @@ export default function SearchPage() {
       : Promise.resolve({ data: [] as AccountResult[], error: null });
     const externalSearch = fetchExternalSearch(normalized, searchTab).catch((externalFailure: unknown) => {
       if (searchRequest.current === requestId) {
-        setExternalError(externalFailure instanceof Error
+        const message = externalFailure instanceof Error
           ? externalFailure.message
-          : "Could not search the global book catalog.");
+          : "Could not search the global book catalog.";
+        setExternalError(message);
+        showErrorToast(message, "Could not search the global book catalog.");
         setExternalLoading(false);
       }
       return null;
@@ -535,7 +540,10 @@ export default function SearchPage() {
       setExternalLoading(false);
 
       if (localErrorMessage || accountResult.error) {
-        setError(localErrorMessage || accountResult.error?.message || "Could not search books or profiles.");
+        showErrorToast(
+          localErrorMessage || accountResult.error?.message || "",
+          "Could not search books or profiles.",
+        );
         installBooks([]);
         setAccounts([]);
       } else {
@@ -552,7 +560,10 @@ export default function SearchPage() {
       if (searchRequest.current !== requestId) return;
       setLoading(false);
       setExternalLoading(false);
-      setError(searchFailure instanceof Error ? searchFailure.message : "Could not search books or profiles.");
+      showErrorToast(
+        searchFailure instanceof Error ? searchFailure.message : "",
+        "Could not search books or profiles.",
+      );
       installBooks([]);
       setAccounts([]);
     }
@@ -615,13 +626,12 @@ export default function SearchPage() {
   const importBook = async (book: ExternalBook) => {
     const key = externalBookKey(book);
     if (!userId) {
-      setExternalError("Sign in to add books to ReadIt.");
+      showErrorToast("Sign in to add books to ReadIt.");
       setPendingImport(null);
       return;
     }
 
     setImportingKey(key);
-    setExternalError("");
 
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
@@ -650,9 +660,10 @@ export default function SearchPage() {
         : item));
       showToast(`"${book.title}" was added to ReadIt.${payload.cover_copied ? " The cover was copied to ReadIt storage." : ""}`);
     } catch (importFailure) {
-      setExternalError(importFailure instanceof Error
-        ? importFailure.message
-        : "Could not add this book to ReadIt.");
+      showErrorToast(
+        importFailure instanceof Error ? importFailure.message : "",
+        "Could not add this book to ReadIt.",
+      );
     } finally {
       setImportingKey(null);
       setPendingImport(null);
@@ -667,9 +678,18 @@ export default function SearchPage() {
     }
 
     setSavingWorkId(book.id);
-    setError("");
 
     try {
+      const eligibility = await isActiveReaderAccount();
+      if (eligibility.error) {
+        showErrorToast(eligibility.error, "Could not check your account status.");
+        return;
+      }
+      if (!eligibility.active) {
+        showErrorToast("Your account must be active to save books to your library.");
+        return;
+      }
+
       let targetShelfId = wantShelfId;
 
       if (!targetShelfId) {
@@ -704,7 +724,10 @@ export default function SearchPage() {
       setSavedWorkIds((current) => new Set(current).add(book.id));
       showToast(`“${book.title}” was added to your Want to Read shelf.`);
     } catch (saveFailure) {
-      setError(saveFailure instanceof Error ? saveFailure.message : "Could not update your library.");
+      showErrorToast(
+        saveFailure instanceof Error ? saveFailure.message : "",
+        "Could not update your library.",
+      );
     } finally {
       setSavingWorkId(null);
     }
@@ -924,12 +947,6 @@ export default function SearchPage() {
           </form>
         </header>
 
-        {error && <p role="alert" className="mb-5 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p>}
-        {externalError && (
-          <p role="alert" className="mb-5 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-200">
-            {externalError}
-          </p>
-        )}
         {tab !== "authors" ? (
           <div>
             <section aria-labelledby="books-heading">
@@ -1150,8 +1167,8 @@ export default function SearchPage() {
                       <span>Searching Open Library and Google Books...</span>
                     </p>
                   ) : externalError ? (
-                    <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-rose-400/20 bg-rose-500/[0.06] p-8 text-center text-sm text-rose-200/90">
-                      <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-200 ring-1 ring-rose-400/20">
+                    <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
+                      <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                           <circle cx="12" cy="12" r="9" />
                           <path d="M12 8v4.5M12 16h.01" />
@@ -1359,8 +1376,8 @@ export default function SearchPage() {
                     <span>Searching Open Library and Google Books...</span>
                   </p>
                 ) : externalError ? (
-                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-rose-400/20 bg-rose-500/[0.06] p-8 text-center text-sm text-rose-200/90">
-                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-200 ring-1 ring-rose-400/20">
+                  <p className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-8 text-center text-sm text-slate-400">
+                    <span aria-hidden="true" className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400 ring-1 ring-white/10">
                       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="9" />
                         <path d="M12 8v4.5M12 16h.01" />

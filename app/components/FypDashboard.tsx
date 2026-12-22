@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
-import { showToast } from "../lib/toast";
+import { isActiveReaderAccount } from "../lib/readerEligibility";
+import { friendlyErrorMessage, showErrorToast, showToast } from "../lib/toast";
 
 type FypBook = {
   id: string;
@@ -470,7 +471,6 @@ export default function FypDashboard() {
   const [showAll, setShowAll] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [actionError, setActionError] = useState("");
   const [savingBookId, setSavingBookId] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
@@ -497,7 +497,7 @@ export default function FypDashboard() {
 
       if (worksResult.error) {
         setBooks([]);
-        setError(worksResult.error.message);
+        setError(friendlyErrorMessage(worksResult.error.message, "We could not load the For You feed right now. Please try again."));
         setLoading(false);
         return;
       }
@@ -627,8 +627,6 @@ export default function FypDashboard() {
   const displayedFeed = showAll ? feedBooks : feedBooks.slice(0, 6);
 
   const addToLibrary = async (book: FypBookEntry) => {
-    setActionError("");
-
     if (!userId) {
       router.push("/login?next=%2Ffyp");
       return;
@@ -642,6 +640,16 @@ export default function FypDashboard() {
     setSavingBookId(book.id);
 
     try {
+      const eligibility = await isActiveReaderAccount();
+      if (eligibility.error) {
+        showErrorToast(eligibility.error, "Could not check your account status.");
+        return;
+      }
+      if (!eligibility.active) {
+        showErrorToast("Your account must be active to save books to your library.");
+        return;
+      }
+
       let targetShelfId = shelves.find((shelf) => shelf.name.trim().toLowerCase() === "want to read")?.id;
 
       if (!targetShelfId) {
@@ -693,7 +701,10 @@ export default function FypDashboard() {
       );
       showToast(`“${book.title}” was added to your Want to Read shelf.`);
     } catch (saveError) {
-      setActionError(saveError instanceof Error ? saveError.message : "Could not update your library.");
+      showErrorToast(
+        saveError instanceof Error ? saveError.message : "",
+        "Could not update your library.",
+      );
     } finally {
       setSavingBookId(null);
     }
@@ -753,25 +764,6 @@ export default function FypDashboard() {
                 );
               })}
             </div>
-
-            {actionError && (
-              <div className="mt-5 flex items-start gap-3">
-                <p
-                  role="alert"
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
-                >
-                  <span className="min-w-0 flex-1">{actionError}</span>
-                  <button
-                    type="button"
-                    aria-label="Dismiss error"
-                    onClick={() => setActionError("")}
-                    className="rounded-md p-1 text-rose-300/70 transition hover:bg-rose-400/10 hover:text-rose-100"
-                  >
-                    <Icon name="close" className="h-3.5 w-3.5" />
-                  </button>
-                </p>
-              </div>
-            )}
 
             {loading ? (
               <FypLoadingState />

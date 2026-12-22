@@ -7,6 +7,7 @@ import { PRIVACY_VERSION, safeAuthNextPath, TERMS_VERSION } from "../../authConf
 import { supabase } from "../../supabase";
 import AuthShell from "../../components/AuthShell";
 import { LEGAL_LINKS } from "../../lib/legalLinks";
+import { showErrorToast } from "../../lib/toast";
 
 export default function AuthConsentPage() {
   const router = useRouter();
@@ -14,8 +15,8 @@ export default function AuthConsentPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionReady, setSessionReady] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -23,8 +24,13 @@ export default function AuthConsentPage() {
     const checkSession = async () => {
       const { data, error: sessionError } = await supabase.auth.getSession();
       if (!active) return;
-      if (sessionError) setError(sessionError.message);
-      else if (!data.session) setError("Sign in again before confirming these account terms.");
+      if (sessionError) {
+        showErrorToast(sessionError.message, "Could not check your sign-in.");
+      } else if (!data.session) {
+        showErrorToast("Sign in again before confirming these account terms.");
+      } else {
+        setSessionReady(true);
+      }
       setCheckingSession(false);
     };
 
@@ -36,9 +42,8 @@ export default function AuthConsentPage() {
 
   const saveConsent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
     if (!ageConfirmed || !termsAccepted || !privacyAccepted) {
-      setError("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
+      showErrorToast("Confirm that you are at least 13 and accept the current Terms & Conditions and Privacy Policy.");
       return;
     }
 
@@ -50,13 +55,16 @@ export default function AuthConsentPage() {
         p_age_confirmed: ageConfirmed,
       });
       if (consentError) {
-        setError(consentError.message);
+        showErrorToast(consentError.message, "Could not save your consent.");
         return;
       }
       const nextPath = safeAuthNextPath(new URLSearchParams(window.location.search).get("next"));
       router.replace(nextPath);
     } catch (consentError) {
-      setError(consentError instanceof Error ? consentError.message : "Could not save your consent.");
+      showErrorToast(
+        consentError instanceof Error ? consentError.message : "",
+        "Could not save your consent.",
+      );
     } finally {
       setLoading(false);
     }
@@ -73,18 +81,12 @@ export default function AuthConsentPage() {
           Before continuing, confirm your age and review the current ReadIt Terms &amp; Conditions and Privacy Policy.
         </p>
 
-        {error && (
-          <p role="alert" className="mt-5 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
-            {error}
-          </p>
-        )}
-
         {checkingSession ? (
           <p role="status" className="mt-6 flex items-center gap-3 text-sm text-slate-400">
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
             Checking your sign-in...
           </p>
-        ) : !error ? (
+        ) : sessionReady ? (
           <form onSubmit={saveConsent} className="mt-6 space-y-4">
             <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 text-sm text-slate-300">
               <label className="flex items-start gap-3">
