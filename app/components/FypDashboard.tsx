@@ -450,6 +450,12 @@ function EmptyFypState() {
           Upload your book
         </Link>
         <Link
+          href="/studio"
+          className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-5 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+        >
+          Write in Studio
+        </Link>
+        <Link
           href="/search"
           className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08]"
         >

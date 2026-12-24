@@ -305,8 +305,7 @@ function paginateChapters(chapters: RawChapter[], targetLines: number) {
   return chapters.flatMap((chapter) => paginateChapter(chapter, targetLines, maximumCharacters));
 }
 
-export function formatBookText(rawText: string) {
-  const chapters = buildChapters(rawText);
+function paginateBookChapters(chapters: RawChapter[]) {
   const totalLines = chapters.reduce(
     (total, chapter) => total
       + chapter.paragraphs.reduce(
@@ -327,6 +326,26 @@ export function formatBookText(rawText: string) {
     attempts += 1;
   }
   return pages;
+}
+
+export function formatBookText(rawText: string) {
+  return paginateBookChapters(buildChapters(rawText));
+}
+
+export function formatStructuredBookChapters(input: Array<{ title: string; content: string }>) {
+  const chapters: RawChapter[] = [];
+  for (const [index, item] of input.entries()) {
+    const title = item.title.trim() || `Chapter ${index + 1}`;
+    const normalized = normalizeReaderText(item.content);
+    const paragraphs = normalized
+      .split("\n\n")
+      .map((paragraph) => paragraph.trim())
+      .filter(Boolean)
+      .flatMap((paragraph) => splitParagraphForFormatting(paragraph));
+    if (paragraphs.length === 0) continue;
+    chapters.push({ title, paragraphs });
+  }
+  return paginateBookChapters(chapters);
 }
 
 export function normalizeReaderText(rawText: string) {

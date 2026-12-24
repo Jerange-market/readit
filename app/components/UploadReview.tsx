@@ -11,6 +11,16 @@ import {
   scanStatusLabel,
   uploadStatusLabel,
 } from "../lib/publishing";
+import {
+  DEFAULT_STORY_VOICE_SELECTION,
+  createStoryUtterance,
+  getStoryDeviceVoiceOptions,
+  getStoryVoiceDescription,
+  getStoryVoiceLabel,
+  getStoryVoicePresetOptions,
+  loadStoryVoiceSelection,
+  saveStoryVoiceSelection,
+} from "../lib/storyVoices";
 import { showErrorToast, showToast } from "../lib/toast";
 
 type ReviewUpload = {
@@ -54,7 +64,7 @@ type ReviewUpload = {
 type ReviewPayload = {
   upload: ReviewUpload;
   parsed: {
-    chapters: Array<{ index: number; title: string; page_count: number }>;
+    chapters: Array<{ index: number; title: string; page_count: number; content?: string }>;
     preview: string;
     warnings: string[];
   };
@@ -113,6 +123,8 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
+  const [retryingValidation, setRetryingValidation] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverInputKey, setCoverInputKey] = useState(0);
@@ -122,12 +134,18 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   const [description, setDescription] = useState("");
   const [language, setLanguage] = useState("en");
   const [genre, setGenre] = useState("novels");
-  const [chapterTitles, setChapterTitles] = useState<string[]>([]);
+  const [chapterDrafts, setChapterDrafts] = useState<Array<{ title: string; content: string }>>([]);
+  const [editingText, setEditingText] = useState(false);
+  const [savingText, setSavingText] = useState(false);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [storyVoice, setStoryVoice] = useState(DEFAULT_STORY_VOICE_SELECTION);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [contentPolicyAccepted, setContentPolicyAccepted] = useState(false);
   const pollAttempts = useRef(0);
+  const previewUtterance = useRef<SpeechSynthesisUtterance | null>(null);
 
   const applyReview = (payload: ReviewPayload) => {
     setReview(payload);
@@ -137,7 +155,11 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
     setDescription(payload.upload.description ?? "");
     setLanguage(payload.upload.language || "en");
     setGenre(payload.upload.genre || "novels");
-    setChapterTitles(payload.parsed.chapters.map((chapter) => chapter.title));
+    setChapterDrafts(payload.parsed.chapters.map((chapter) => ({
+      title: chapter.title,
+      content: chapter.content ?? "",
+    })));
+    setEditingText(false);
     setRightsConfirmed(Boolean(payload.upload.rights_confirmed_at));
     setTermsAccepted(payload.upload.terms_version === payload.versions.terms);
     setPrivacyAccepted(payload.upload.privacy_version === payload.versions.privacy);
@@ -161,9 +183,13 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
       applyReview(result);
       if (result.upload.scan_status === "scanning" || result.upload.status === "scanning") {
         setPolling(true);
-        if (!options.silent) pollAttempts.current = 0;
+        if (!options.silent) {
+          pollAttempts.current = 0;
+          setPollTimedOut(false);
+        }
       } else {
         setPolling(false);
+        setPollTimedOut(false);
       }
     } catch (error) {
       if (options.silent) {
@@ -189,7 +215,8 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
     if (!polling) return;
     if (pollAttempts.current >= 30) {
       setPolling(false);
-      showToast("The scan is taking longer than expected. Reload this page to check again.", { tone: "info" });
+      setPollTimedOut(true);
+      showToast("This check is taking longer than expected. Retry validation from this page when you’re ready.", { tone: "info" });
       return;
     }
     const timer = window.setTimeout(() => {
@@ -200,8 +227,28 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [polling, review?.upload.updated_at]);
 
+  useEffect(() => {
+    let active = true;
+    const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+    const updateVoices = () => {
+      if (active && synth) setAvailableVoices(synth.getVoices());
+    };
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setStoryVoice(loadStoryVoiceSelection());
+      updateVoices();
+      synth?.addEventListener("voiceschanged", updateVoices);
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      synth?.removeEventListener("voiceschanged", updateVoices);
+    };
+  }, []);
+
   useEffect(() => () => {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    previewUtterance.current = null;
   }, []);
 
   const patchReview = async (payload: Record<string, unknown>) => {
@@ -220,9 +267,12 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   };
 
   const saveMetadata = async () => {
-    if (!review || saving) return;
+    if (!review || saving || savingText || publishing) return;
     setSaving(true);
     try {
+      const canSendChapters = review.viewer.is_owner
+        && !isPublishedUploadStatus(review.upload.status)
+        && chapterDrafts.length > 0;
       await patchReview({
         title,
         subtitle,
@@ -230,7 +280,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
         description,
         language,
         genre,
-        chapter_titles: chapterTitles,
+        ...(canSendChapters ? { chapters: chapterDrafts } : {}),
         rights_confirmed: rightsConfirmed,
         terms_accepted: termsAccepted,
         privacy_accepted: privacyAccepted,
@@ -241,6 +291,106 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
       showErrorToast(error instanceof Error ? error.message : "", "Could not save these review details.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const updateChapterDraft = (index: number, field: "title" | "content", value: string) => {
+    setChapterDrafts((current) => current.map((chapter, chapterIndex) => (
+      chapterIndex === index ? { ...chapter, [field]: value } : chapter
+    )));
+  };
+
+  const addChapterDraft = () => {
+    setChapterDrafts((current) => [...current, { title: `Chapter ${current.length + 1}`, content: "" }]);
+  };
+
+  const removeChapterDraft = (index: number) => {
+    setChapterDrafts((current) => (
+      current.length <= 1 ? current : current.filter((_, chapterIndex) => chapterIndex !== index)
+    ));
+  };
+
+  const cancelTextEditing = () => {
+    if (!review) return;
+    setChapterDrafts(review.parsed.chapters.map((chapter) => ({
+      title: chapter.title,
+      content: chapter.content ?? "",
+    })));
+    setEditingText(false);
+  };
+
+  const saveBookText = async () => {
+    if (!review || savingText || saving || publishing) return;
+    if (chapterDrafts.length === 0) {
+      showToast("Add at least one chapter before saving.", { tone: "error" });
+      return;
+    }
+    setSavingText(true);
+    try {
+      await patchReview({
+        title,
+        subtitle,
+        author_display: authorDisplay,
+        description,
+        language,
+        genre,
+        chapters: chapterDrafts,
+        rights_confirmed: rightsConfirmed,
+        terms_accepted: termsAccepted,
+        privacy_accepted: privacyAccepted,
+      });
+      showToast("Book text saved. Pages were re-paginated.");
+      setEditingText(false);
+      await loadReview({ silent: true });
+    } catch (error) {
+      showErrorToast(error instanceof Error ? error.message : "", "Could not save the book text.");
+    } finally {
+      setSavingText(false);
+    }
+  };
+
+  const retryValidation = async () => {
+    if (!review || !review.viewer.is_owner || retryingValidation) return;
+    setRetryingValidation(true);
+    setPublishError(null);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error("Your session expired. Sign in again.");
+      const response = await fetch(`/api/uploads/${uploadId}/validate`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+      });
+      const result = await response.json() as {
+        status?: string;
+        reason?: string | null;
+        error?: string;
+      };
+      if (response.status === 202) {
+        pollAttempts.current = 0;
+        setPollTimedOut(false);
+        setPolling(true);
+        showToast("Validation is already running. This page will check again shortly.", { tone: "info" });
+        await loadReview({ silent: true });
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(result.error || "Could not validate this upload. Please try again.");
+      }
+      pollAttempts.current = 0;
+      setPollTimedOut(false);
+      setPolling(false);
+      showToast(
+        result.status === "ready"
+          ? "The upload passed validation. Finish the final review to publish it."
+          : result.reason || "Validation finished. Review the result on this page.",
+        { tone: result.status === "ready" ? "success" : "info" },
+      );
+      await loadReview({ silent: true });
+    } catch (error) {
+      showErrorToast(error instanceof Error ? error.message : "", "Could not validate this upload. Please try again.");
+      await loadReview({ silent: true });
+    } finally {
+      setRetryingValidation(false);
     }
   };
 
@@ -271,10 +421,13 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   };
 
   const publish = async () => {
-    if (!review || publishing) return;
+    if (!review || publishing || savingText) return;
     setPublishing(true);
     setPublishError(null);
     try {
+      const canSendChapters = review.viewer.is_owner
+        && !isPublishedUploadStatus(review.upload.status)
+        && chapterDrafts.length > 0;
       await patchReview({
         title,
         subtitle,
@@ -282,7 +435,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
         description,
         language,
         genre,
-        chapter_titles: chapterTitles,
+        ...(canSendChapters ? { chapters: chapterDrafts } : {}),
         rights_confirmed: rightsConfirmed,
         terms_accepted: termsAccepted,
         privacy_accepted: privacyAccepted,
@@ -297,6 +450,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
       const result = await response.json() as PublishResult;
       if (response.status === 202 || result.reason_code === "scan_in_progress") {
         setPolling(true);
+        setPollTimedOut(false);
         pollAttempts.current = 0;
         showToast("Scanning the file. This page will update shortly.", { tone: "info" });
         return;
@@ -322,17 +476,45 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
     }
   };
 
+  const stopPreview = () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    previewUtterance.current = null;
+    setPreviewPlaying(false);
+  };
+
   const speakPreview = () => {
-    if (!review?.parsed.preview) return;
+    const preview = (chapterDrafts[0]?.content.trim() || review?.parsed.preview || "").slice(0, 2000);
+    if (!preview) return;
     if (!("speechSynthesis" in window)) {
       showToast("Text-to-speech is not supported in this browser.", { tone: "error" });
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(review.parsed.preview);
-    utterance.rate = 0.98;
+    const voices = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices();
+    const utterance = createStoryUtterance(preview, storyVoice, voices, language || "en");
+    utterance.onstart = () => setPreviewPlaying(true);
+    utterance.onend = () => {
+      if (previewUtterance.current !== utterance) return;
+      previewUtterance.current = null;
+      setPreviewPlaying(false);
+    };
+    utterance.onerror = (event) => {
+      if (previewUtterance.current !== utterance) return;
+      previewUtterance.current = null;
+      setPreviewPlaying(false);
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        showErrorToast("", "Text-to-speech could not play this preview.");
+      }
+    };
+    previewUtterance.current = utterance;
     window.speechSynthesis.speak(utterance);
-    showToast("Playing a text-to-speech preview.", { tone: "info" });
+    showToast(`Playing preview with ${getStoryVoiceLabel(storyVoice, voices)}.`, { tone: "info" });
+  };
+
+  const handleStoryVoiceChange = (value: string) => {
+    setStoryVoice(value);
+    saveStoryVoiceSelection(value);
+    if (previewPlaying) stopPreview();
   };
 
   if (loading) {
@@ -366,6 +548,11 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   }
 
   const published = isPublishedUploadStatus(review.upload.status);
+  const canEditContent = review.viewer.is_owner && !published;
+  const isScanning = review.upload.status === "scanning" || review.upload.scan_status === "scanning";
+  const canRetryValidation = review.viewer.is_owner
+    && !published
+    && ["draft", "scanning"].includes(review.upload.status);
   const hardBlockers = review.blockers.filter(
     (blocker) => blocker.code !== "rights_required" && blocker.code !== "terms_required",
   );
@@ -376,7 +563,12 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
     && termsAccepted
     && privacyAccepted
     && contentPolicyAccepted
-    && !publishing;
+    && !publishing
+    && !savingText
+    && !retryingValidation;
+  const firstPagePreview = (chapterDrafts[0]?.content.trim() || review.parsed.preview || "").slice(0, 2000);
+  const presetVoiceOptions = getStoryVoicePresetOptions();
+  const deviceVoiceOptions = getStoryDeviceVoiceOptions(availableVoices);
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 text-slate-100 sm:px-8">
@@ -411,10 +603,74 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
         </div>
       </header>
 
-      {(review.upload.scan_reason || review.upload.quarantine_reason) && (
+      {isScanning && (
+        <section
+          aria-live="polite"
+          className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-sm sm:p-5 ${
+            pollTimedOut
+              ? "border-amber-400/25 bg-amber-400/[0.08] text-amber-100"
+              : "border-blue-400/25 bg-blue-500/[0.08] text-blue-100"
+          }`}
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            {!pollTimedOut && (
+              <span
+                className="mt-0.5 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-400"
+                aria-hidden="true"
+              />
+            )}
+            <div>
+              <p className="font-bold">
+                {pollTimedOut ? "Validation is taking longer than expected" : "Checking your upload..."}
+              </p>
+              <p className="mt-1 text-sm leading-6 opacity-80">
+                {pollTimedOut
+                  ? "You can retry the check without uploading the file again."
+                  : "We’re parsing, formatting, and checking this book. This page will update automatically."}
+              </p>
+            </div>
+          </div>
+          {review.viewer.is_owner && (
+            <button
+              type="button"
+              onClick={() => void retryValidation()}
+              disabled={retryingValidation}
+              className="rounded-xl border border-blue-300/30 bg-blue-500/15 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {retryingValidation ? "Checking..." : "Retry validation"}
+            </button>
+          )}
+        </section>
+      )}
+
+      {!isScanning && (review.upload.scan_reason || review.upload.quarantine_reason) && (
         <section className="mt-5 rounded-2xl border border-amber-400/25 bg-amber-400/[0.08] p-4 text-sm leading-6 text-amber-100 sm:p-5">
-          <p className="font-bold">This upload needs attention</p>
-          <p className="mt-1 text-amber-100/85">{review.upload.quarantine_reason || review.upload.scan_reason}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-bold">This upload needs attention</p>
+              <p className="mt-1 text-amber-100/85">{review.upload.quarantine_reason || review.upload.scan_reason}</p>
+            </div>
+            {canRetryValidation && (
+              <button
+                type="button"
+                onClick={() => void retryValidation()}
+                disabled={retryingValidation}
+                className="rounded-xl border border-amber-300/30 bg-amber-400/15 px-4 py-2 text-sm font-semibold text-amber-50 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {retryingValidation ? "Checking..." : "Retry validation"}
+              </button>
+            )}
+          </div>
+          {review.viewer.is_owner && ["quarantined", "rejected", "blocked"].includes(review.upload.status) && (
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              <Link href="/upload" className="rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-white transition hover:bg-white/[0.1]">
+                Upload a corrected file
+              </Link>
+              <Link href="/studio" className="rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 text-white transition hover:bg-white/[0.1]">
+                Open Writing Studio
+              </Link>
+            </div>
+          )}
           {review.viewer.is_moderator && (
             <p className="mt-2 text-xs text-amber-100/60">Moderator tools are available on the uploads administration page.</p>
           )}
@@ -478,47 +734,177 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
 
           <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-black tracking-tight text-white">Parsed content</h2>
+              <div>
+                <h2 className="text-lg font-black tracking-tight text-white">Parsed content</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  Fix wording, OCR mistakes, or chapter breaks before publishing. Page counts are recalculated on the server.
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2 text-xs font-semibold">
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-slate-300">{review.upload.parsed_page_count} pages</span>
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-slate-300">{review.upload.parsed_chapter_count} chapters</span>
               </div>
             </div>
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              Page counts come from the server parser. Reader pagination is never controlled by a manual count.
-            </p>
+
+            {canEditContent && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
+                <p className="text-xs leading-5 text-slate-400">
+                  {editingText
+                    ? "Changes are saved when you click Save text changes or Publish book."
+                    : "Need to correct the text? Edit the chapter titles and paragraphs here."}
+                </p>
+                {editingText ? (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void saveBookText()}
+                      disabled={savingText || saving || publishing || chapterDrafts.length === 0}
+                      className="rounded-lg border border-cyan-400/30 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {savingText ? "Saving text..." : "Save text changes"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelTextEditing}
+                      disabled={savingText}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditingText(true)}
+                    disabled={publishing || saving}
+                    className="rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Edit book text
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="mt-5 grid gap-3">
-              {chapterTitles.length === 0 ? (
+              {chapterDrafts.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-white/15 p-4 text-sm text-slate-400">No chapters are available yet.</p>
-              ) : chapterTitles.map((chapterTitle, index) => (
-                <label key={index} className="grid gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid-cols-[130px_minmax(0,1fr)] sm:items-center">
-                  Ch. {index + 1} · {review.parsed.chapters[index]?.page_count ?? 0}p
-                  <input
-                    value={chapterTitle}
-                    onChange={(event) => setChapterTitles((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
-                    maxLength={120}
-                    disabled={published}
-                    className={`${inputClass} normal-case tracking-normal`}
-                  />
-                </label>
+              ) : chapterDrafts.map((chapter, index) => (
+                <div key={index} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Ch. {index + 1}{!editingText && review.parsed.chapters[index] ? ` · ${review.parsed.chapters[index].page_count}p` : ""}
+                    </span>
+                    {editingText && canEditContent && chapterDrafts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeChapterDraft(index)}
+                        disabled={savingText}
+                        className="rounded-lg border border-rose-400/20 bg-rose-500/[0.08] px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <label className="mt-3 grid gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Chapter title
+                    <input
+                      value={chapter.title}
+                      onChange={(event) => updateChapterDraft(index, "title", event.target.value)}
+                      maxLength={120}
+                      disabled={!canEditContent || savingText || publishing}
+                      className={`${inputClass} normal-case tracking-normal`}
+                    />
+                  </label>
+                  {editingText ? (
+                    <label className="mt-3 grid gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Chapter text
+                      <textarea
+                        value={chapter.content}
+                        onChange={(event) => updateChapterDraft(index, "content", event.target.value)}
+                        disabled={!canEditContent || savingText || publishing}
+                        rows={14}
+                        className={`${inputClass} min-h-[240px] resize-y font-serif text-base normal-case leading-7 tracking-normal`}
+                      />
+                      <span className="text-xs font-normal normal-case tracking-normal text-slate-500">
+                        Separate paragraphs with a blank line. Saving formats and re-paginates the book automatically.
+                      </span>
+                    </label>
+                  ) : (
+                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                      {chapter.content.trim()
+                        ? `${chapter.content.trim().slice(0, 260)}${chapter.content.trim().length > 260 ? "…" : ""}`
+                        : "No text yet."}
+                    </p>
+                  )}
+                </div>
               ))}
             </div>
+
+            {editingText && canEditContent && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={addChapterDraft}
+                  disabled={savingText || publishing || chapterDrafts.length >= 500}
+                  className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  + Add chapter
+                </button>
+              </div>
+            )}
 
             <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#08162b] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-white">First-page preview</h3>
-                <button
-                  type="button"
-                  onClick={speakPreview}
-                  disabled={!review.parsed.preview}
-                  className="rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Test text-to-speech
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <span className="sr-only">Story reading voice</span>
+                    <select
+                      value={storyVoice}
+                      onChange={(event) => handleStoryVoiceChange(event.target.value)}
+                      disabled={!firstPagePreview}
+                      aria-label="Story reading voice"
+                      title={getStoryVoiceDescription(storyVoice, availableVoices)}
+                      className="h-9 max-w-[190px] rounded-lg border border-white/10 bg-[#0b1b32] px-2.5 text-xs font-semibold text-slate-200 outline-none transition hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <optgroup label="Calm & relaxing story voices">
+                        {presetVoiceOptions.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </optgroup>
+                      {deviceVoiceOptions.length > 0 && (
+                        <optgroup label="Device voices">
+                          {deviceVoiceOptions.map((option) => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                  {previewPlaying && (
+                    <button
+                      type="button"
+                      onClick={stopPreview}
+                      className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+                    >
+                      Stop
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={speakPreview}
+                    disabled={!firstPagePreview}
+                    className="rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {previewPlaying ? "Restart preview" : "Test text-to-speech"}
+                  </button>
+                </div>
               </div>
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                {getStoryVoiceDescription(storyVoice, availableVoices)} Voices use your browser or device text-to-speech.
+              </p>
               <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap font-sans text-sm leading-7 text-slate-300">
-                {review.parsed.preview || "No preview is available."}
+                {firstPagePreview || "No preview is available."}
               </pre>
             </div>
 
@@ -631,16 +1017,26 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
                     disabled={!canPublish}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-500 px-4 py-3 text-sm font-bold text-white shadow-[0_18px_40px_-18px_rgba(6,182,212,0.9)] transition hover:from-cyan-400 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    {publishing ? "Publishing..." : polling ? "Scanning..." : "Publish book"}
+                    {publishing ? "Publishing..." : isScanning ? "Scanning..." : "Publish book"}
                   </button>
                   <button
                     type="button"
                     onClick={() => void saveMetadata()}
-                    disabled={saving || publishing}
+                    disabled={saving || publishing || savingText}
                     className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {saving ? "Saving..." : "Save without publishing"}
                   </button>
+                  {canRetryValidation && (
+                    <button
+                      type="button"
+                      onClick={() => void retryValidation()}
+                      disabled={retryingValidation}
+                      className="rounded-xl border border-blue-300/25 bg-blue-400/10 px-4 py-2.5 text-sm font-semibold text-blue-100 transition hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {retryingValidation ? "Checking..." : "Retry validation"}
+                    </button>
+                  )}
                 </div>
                 {!review.viewer.is_owner && (
                   <p className="mt-3 text-xs leading-5 text-amber-200/80">You are viewing as a moderator. Only the uploader can publish.</p>

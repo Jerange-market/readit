@@ -16,6 +16,16 @@ import {
   type ReaderTheme,
 } from "../../lib/appPreferences";
 import { normalizeReaderText } from "../../lib/bookFormatting";
+import {
+  DEFAULT_STORY_VOICE_SELECTION,
+  createStoryUtterance,
+  getStoryDeviceVoiceOptions,
+  getStoryVoiceDescription,
+  getStoryVoiceLabel,
+  getStoryVoicePresetOptions,
+  loadStoryVoiceSelection,
+  saveStoryVoiceSelection,
+} from "../../lib/storyVoices";
 import { supabase } from "../../supabase";
 import { friendlyErrorMessage, showErrorToast, showToast } from "../../lib/toast";
 
@@ -196,6 +206,8 @@ function WorkReaderContent() {
   const [savingLink, setSavingLink] = useState(false);
   const [removingLinkId, setRemovingLinkId] = useState<string | null>(null);
   const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback>("idle");
+  const [storyVoice, setStoryVoice] = useState(DEFAULT_STORY_VOICE_SELECTION);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const progressSaveQueue = useRef(Promise.resolve());
   const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const pageTurnTimer = useRef<number | null>(null);
@@ -797,15 +809,8 @@ function WorkReaderContent() {
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(pageText);
-    const voices = window.speechSynthesis.getVoices();
-    const englishVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
-    const storytellingVoice = englishVoices.find((voice) =>
-      /natural|aria|jenny|samantha|serena|zira|salli|joanna|daniel|google uk english/i.test(voice.name));
-    utterance.voice = storytellingVoice ?? englishVoices[0] ?? null;
-    utterance.rate = 0.88;
-    utterance.pitch = 0.94;
-    utterance.volume = 1;
+    const voices = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices();
+    const utterance = createStoryUtterance(pageText, storyVoice, voices, work?.language ?? "en");
     utterance.onstart = () => setSpeechPlayback("playing");
     utterance.onpause = () => setSpeechPlayback("paused");
     utterance.onresume = () => setSpeechPlayback("playing");
@@ -832,6 +837,15 @@ function WorkReaderContent() {
     setSpeechPlayback("idle");
   };
 
+  const handleStoryVoiceChange = (value: string) => {
+    setStoryVoice(value);
+    saveStoryVoiceSelection(value);
+    if (speechPlayback !== "idle") {
+      stopSpeech();
+      showToast("Voice changed. Press Play to continue with the new voice.", { tone: "info" });
+    }
+  };
+
   const turnPage = (direction: PageTurnDirection) => {
     if (pageTurnDirection || pages.length === 0) return;
     const nextIndex = direction === "next"
@@ -853,6 +867,25 @@ function WorkReaderContent() {
       if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       speechUtterance.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+    const updateVoices = () => {
+      if (active && synth) setAvailableVoices(synth.getVoices());
+    };
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      setStoryVoice(loadStoryVoiceSelection());
+      updateVoices();
+      synth?.addEventListener("voiceschanged", updateVoices);
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      synth?.removeEventListener("voiceschanged", updateVoices);
     };
   }, []);
 
@@ -935,6 +968,10 @@ function WorkReaderContent() {
     subtitle: "text-[#75634a]",
   };
   const readerControlClass = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
+  const storyVoicePresetOptions = getStoryVoicePresetOptions();
+  const storyVoiceDeviceOptions = getStoryDeviceVoiceOptions(availableVoices);
+  const storyVoiceLabel = getStoryVoiceLabel(storyVoice, availableVoices);
+  const storyVoiceDescription = getStoryVoiceDescription(storyVoice, availableVoices);
 
   if (!loaded) {
     return (
@@ -1086,26 +1123,51 @@ function WorkReaderContent() {
               </button>
 
               {work.tts_allowed && (
-                <button
-                  type="button"
-                  onClick={toggleSpeech}
-                  aria-label={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
-                  aria-pressed={speechPlayback === "playing"}
-                  title={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 text-xs font-bold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.95)] transition hover:from-blue-500 hover:to-blue-400"
-                >
-                  {speechPlayback === "playing" ? (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-                      <rect x="7" y="5" width="3.5" height="14" rx="1" />
-                      <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
-                    </svg>
-                  ) : (
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-                      <path d="m8 5 11 7-11 7V5Z" />
-                    </svg>
-                  )}
-                  <span className="hidden sm:inline">{speechPlayback === "playing" ? "Pause" : speechPlayback === "paused" ? "Resume" : "Play"}</span>
-                </button>
+                <>
+                  <label className="inline-flex items-center">
+                    <span className="sr-only">Story reading voice</span>
+                    <select
+                      value={storyVoice}
+                      onChange={(event) => handleStoryVoiceChange(event.target.value)}
+                      aria-label="Story reading voice"
+                      title={storyVoiceDescription}
+                      className="h-9 max-w-[150px] rounded-lg border border-white/10 bg-white/[0.04] px-2 text-xs font-semibold text-slate-200 outline-none transition hover:bg-white/[0.09] focus-visible:ring-2 focus-visible:ring-blue-400"
+                    >
+                      <optgroup label="Calm & relaxing story voices">
+                        {storyVoicePresetOptions.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </optgroup>
+                      {storyVoiceDeviceOptions.length > 0 && (
+                        <optgroup label="Device voices">
+                          {storyVoiceDeviceOptions.map((option) => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={toggleSpeech}
+                    aria-label={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
+                    aria-pressed={speechPlayback === "playing"}
+                    title={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 text-xs font-bold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.95)] transition hover:from-blue-500 hover:to-blue-400"
+                  >
+                    {speechPlayback === "playing" ? (
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                        <rect x="7" y="5" width="3.5" height="14" rx="1" />
+                        <rect x="13.5" y="5" width="3.5" height="14" rx="1" />
+                      </svg>
+                    ) : (
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                        <path d="m8 5 11 7-11 7V5Z" />
+                      </svg>
+                    )}
+                    <span className="hidden sm:inline">{speechPlayback === "playing" ? "Pause" : speechPlayback === "paused" ? "Resume" : "Play"}</span>
+                  </button>
+                </>
               )}
 
               <button
@@ -1282,7 +1344,7 @@ function WorkReaderContent() {
                   {speechPlayback !== "idle" && (
                     <p role="status" className={`mt-3 inline-flex items-center gap-2 text-xs ${readerThemeClasses.muted}`}>
                       <span aria-hidden="true" className={`h-1.5 w-1.5 animate-pulse rounded-full ${readerThemeClasses.dot}`} />
-                      {speechPlayback === "playing" ? "Narration playing" : "Narration paused"}
+                      {speechPlayback === "playing" ? "Narration playing" : "Narration paused"} · {storyVoiceLabel}
                     </p>
                   )}
 

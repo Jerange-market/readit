@@ -1,4 +1,9 @@
 import {
+  formatStructuredBookChapters,
+  type FormattedBookPage,
+} from "../../../../lib/bookFormatting";
+import { bookTextSafetyError } from "../../../../lib/bookSafety";
+import {
   UPLOAD_AGREEMENT_VERSION,
   PRIVACY_VERSION,
   TERMS_VERSION,
@@ -14,6 +19,13 @@ import {
   readBoundedBody,
   UUID_PATTERN,
 } from "../../../../lib/serverSupabase";
+import {
+  MAXIMUM_BOOK_PAGES,
+  MAXIMUM_EXTRACTED_TEXT_BYTES,
+} from "../../../../lib/uploadLimits";
+
+const MAXIMUM_REVIEW_BODY_BYTES = 5_000_000;
+const MAXIMUM_EDITABLE_CHAPTERS = 500;
 
 type ReviewUpload = {
   id: string;
@@ -39,6 +51,7 @@ type ReviewUpload = {
   duplicate_of: string | null;
   parsed_page_count: number;
   parsed_chapter_count: number;
+  parsed_pages: Array<{ chapter_title?: string | null; content?: string }> | null;
   parsed_metadata: {
     chapters?: Array<{ title?: string; page_count?: number }>;
     preview?: string;
@@ -63,11 +76,64 @@ const REVIEW_COLUMNS = [
   "mime_type", "file_size_bytes", "cover_path", "cover_mime_type", "status",
   "scan_status", "scan_engine", "scan_reason", "quarantine_reason",
   "duplicate_of", "parsed_page_count", "parsed_chapter_count",
-  "parsed_metadata", "rights_confirmed", "rights_confirmed_at",
+  "parsed_pages", "parsed_metadata", "rights_confirmed", "rights_confirmed_at",
   "agreement_version", "terms_version", "privacy_version", "ready_at",
   "publish_requested_at", "published_at", "resulting_work_id",
   "created_at", "updated_at",
 ].join(", ");
+
+function chapterSummary(pages: FormattedBookPage[]) {
+  const chapters: Array<{ title: string; page_count: number }> = [];
+  for (const page of pages) {
+    const title = page.chapterTitle?.trim() || "Full text";
+    const last = chapters[chapters.length - 1];
+    if (last?.title === title) {
+      last.page_count += 1;
+    } else {
+      chapters.push({ title, page_count: 1 });
+    }
+  }
+  return chapters;
+}
+
+function groupEditableChapters(
+  pages: Array<{ chapter_title?: string | null; content?: string }> | null | undefined,
+  metadataChapters: Array<{ title?: string; page_count?: number }> | undefined,
+) {
+  const groups: Array<{ title: string; contents: string[]; pageCount: number }> = [];
+  let previousTitle: string | null | undefined;
+  let hasPage = false;
+
+  for (const page of Array.isArray(pages) ? pages : []) {
+    const rawTitle = typeof page.chapter_title === "string" && page.chapter_title.trim()
+      ? page.chapter_title.trim()
+      : "Full text";
+    const content = typeof page.content === "string" ? page.content : "";
+    const last = groups[groups.length - 1];
+    if (hasPage && page.chapter_title === previousTitle && last) {
+      last.contents.push(content);
+      last.pageCount += 1;
+      continue;
+    }
+    groups.push({ title: rawTitle, contents: [content], pageCount: 1 });
+    previousTitle = page.chapter_title;
+    hasPage = true;
+  }
+
+  if (groups.length > 0) {
+    return groups.map((group) => ({
+      title: group.title,
+      content: group.contents.filter(Boolean).join("\n\n"),
+      page_count: group.pageCount,
+    }));
+  }
+
+  return (metadataChapters ?? []).map((chapter) => ({
+    title: typeof chapter.title === "string" && chapter.title.trim() ? chapter.title.trim() : "Full text",
+    content: "",
+    page_count: Number(chapter.page_count ?? 0),
+  }));
+}
 
 function publishBlockers(upload: ReviewUpload, instantPublishingEnabled: boolean) {
   if (isPublishedUploadStatus(upload.status) && upload.resulting_work_id) {
@@ -192,10 +258,11 @@ export async function GET(
 
   const instantPublishingEnabled = process.env.INSTANT_PUBLISH_ENABLED !== "false";
   const blockers = publishBlockers(upload, instantPublishingEnabled);
-  const chapters = (upload.parsed_metadata?.chapters ?? []).map((chapter, index) => ({
+  const chapters = groupEditableChapters(upload.parsed_pages, upload.parsed_metadata?.chapters).map((chapter, index) => ({
     index,
-    title: typeof chapter.title === "string" ? chapter.title : "Full text",
-    page_count: Number(chapter.page_count ?? 0),
+    title: chapter.title,
+    page_count: chapter.page_count,
+    content: chapter.content,
   }));
 
   return Response.json({
@@ -266,7 +333,7 @@ export async function PATCH(
     return jsonError("Choose a valid upload to update.", 400);
   }
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 64_000) return jsonError("The review update is too large.", 413);
+  if (contentLength > MAXIMUM_REVIEW_BODY_BYTES) return jsonError("The review update is too large.", 413);
 
   const accessToken = getAccessToken(request);
   if (!accessToken) return jsonError("Sign in to update this upload.", 401);
@@ -304,7 +371,7 @@ export async function PATCH(
     if (!isModerator) return jsonError("This upload could not be found.", 404);
   }
 
-  const bodyBytes = await readBoundedBody(request, 64_000);
+  const bodyBytes = await readBoundedBody(request, MAXIMUM_REVIEW_BODY_BYTES);
   if (!bodyBytes) return jsonError("The review update is too large.", 413);
   let body: Record<string, unknown>;
   try {
@@ -424,6 +491,65 @@ export async function PATCH(
     }
   }
 
+  if ("chapters" in body) {
+    if (published) return jsonError("Book text cannot be changed after publishing from this page.", 409);
+    if (!isOwner) return jsonError("Only the uploader can edit this book's text.", 403);
+    const rawChapters = body.chapters;
+    if (!Array.isArray(rawChapters) || rawChapters.length < 1 || rawChapters.length > MAXIMUM_EDITABLE_CHAPTERS) {
+      return jsonError(`Add between 1 and ${MAXIMUM_EDITABLE_CHAPTERS} chapters.`, 400);
+    }
+
+    const cleanChapters: Array<{ title: string; content: string }> = [];
+    let textCharacters = 0;
+    for (const [index, rawChapter] of rawChapters.entries()) {
+      if (!rawChapter || typeof rawChapter !== "object" || Array.isArray(rawChapter)) {
+        return jsonError(`Chapter ${index + 1} is not valid.`, 400);
+      }
+      const record = rawChapter as Record<string, unknown>;
+      if (typeof record.title !== "string" || typeof record.content !== "string") {
+        return jsonError(`Chapter ${index + 1} needs a title and text.`, 400);
+      }
+      const chapterTitle = record.title.trim();
+      const chapterContent = record.content.replace(/\r\n?/gu, "\n").trim();
+      if (!chapterTitle) return jsonError(`Chapter ${index + 1} needs a title.`, 400);
+      if (chapterTitle.length > 120) {
+        return jsonError(`Chapter ${index + 1} title must be 120 characters or fewer.`, 400);
+      }
+      if (!chapterContent) return jsonError(`Chapter ${index + 1} needs some text.`, 400);
+      const safetyError = bookTextSafetyError(chapterTitle) || bookTextSafetyError(chapterContent);
+      if (safetyError) return jsonError(safetyError, 422);
+      textCharacters += chapterTitle.length + chapterContent.length;
+      if (textCharacters > MAXIMUM_EXTRACTED_TEXT_BYTES) {
+        return jsonError("This book is longer than the 1 MB text limit.", 413);
+      }
+      cleanChapters.push({ title: chapterTitle, content: chapterContent });
+    }
+
+    const formattedPages = formatStructuredBookChapters(cleanChapters);
+    if (formattedPages.length === 0) return jsonError("Add some story text before saving.", 400);
+    if (formattedPages.length > MAXIMUM_BOOK_PAGES) {
+      return jsonError(`This book is longer than the ${MAXIMUM_BOOK_PAGES}-page limit.`, 413);
+    }
+
+    const summary = chapterSummary(formattedPages);
+    const now = new Date().toISOString();
+    const existingMetadata = (upload.parsed_metadata ?? {}) as Record<string, unknown>;
+    update.parsed_pages = formattedPages.map((page) => ({
+      chapter_title: page.chapterTitle,
+      content: page.content,
+    }));
+    update.parsed_page_count = formattedPages.length;
+    update.parsed_chapter_count = summary.length;
+    update.parsed_metadata = {
+      ...existingMetadata,
+      chapters: summary,
+      preview: formattedPages[0]?.content.slice(0, 2000) ?? "",
+      edited_at: now,
+      manually_edited: true,
+    };
+    update.updated_at = now;
+  }
+
   if (body.rights_confirmed === true) {
     update.rights_confirmed_at = new Date().toISOString();
   }
@@ -433,7 +559,7 @@ export async function PATCH(
   if (body.privacy_accepted === true) update.privacy_version = PRIVACY_VERSION;
   if (body.privacy_accepted === false) update.privacy_version = null;
 
-  const sensitiveKeys = ["rights_confirmed", "terms_accepted", "privacy_accepted", "chapter_titles"];
+  const sensitiveKeys = ["rights_confirmed", "terms_accepted", "privacy_accepted", "chapter_titles", "chapters"];
   const metadataOnly = Object.keys(update).every((key) => (
     key === "updated_at" || ["title", "subtitle", "author_display", "description", "language", "genre"].includes(key)
   )) && !sensitiveKeys.some((key) => key in body);
@@ -472,6 +598,7 @@ export async function PATCH(
     event_type: "metadata_updated",
     metadata: {
       fields: Object.keys(update).filter((key) => key !== "updated_at"),
+      text_edited: "chapters" in body,
       moderator_override: isModerator && !isOwner,
       published,
     },

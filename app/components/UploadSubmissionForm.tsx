@@ -139,6 +139,23 @@ export default function UploadSubmissionForm() {
     };
   }, []);
 
+  const refreshUpload = async (uploadId: string) => {
+    const { data, error } = await supabase
+      .from("uploads")
+      .select(UPLOAD_COLUMNS)
+      .eq("id", uploadId)
+      .maybeSingle();
+    if (error) {
+      console.error("Could not refresh upload status:", error.message);
+      return;
+    }
+    if (!data) return;
+    const refreshed = data as unknown as OwnUpload;
+    setUploads((current) => current.some((item) => item.id === uploadId)
+      ? current.map((item) => item.id === uploadId ? refreshed : item)
+      : [refreshed, ...current]);
+  };
+
   const validateUpload = async (upload: OwnUpload) => {
     if (validatingId) return;
     setValidatingId(upload.id);
@@ -181,6 +198,7 @@ export default function UploadSubmissionForm() {
       router.push(result.review_url || `/uploads/${upload.id}/review`);
     } catch (error) {
       showUploadError(error instanceof Error ? error.message : "", "Could not validate this upload.");
+      await refreshUpload(upload.id);
     } finally {
       setValidatingId(null);
     }
@@ -423,6 +441,7 @@ export default function UploadSubmissionForm() {
         validationError instanceof Error ? validationError.message : "",
         "The file was saved as a draft. Retry validation from My submissions.",
       );
+      await refreshUpload(insertedUpload.id);
     } finally {
       setSubmitting(false);
     }
@@ -471,6 +490,16 @@ export default function UploadSubmissionForm() {
         <span className="rounded-full border border-orange-400/20 bg-orange-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-orange-200">
           Upload &amp; final review
         </span>
+        <Link
+          href="/studio"
+          className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/20"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+          </svg>
+          Write in Writing Studio
+        </Link>
       </div>
 
       <header className="relative mb-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] sm:p-7">
@@ -708,7 +737,7 @@ export default function UploadSubmissionForm() {
                       disabled={validatingId === upload.id}
                       className="rounded-lg border border-blue-300/25 bg-blue-400/10 px-3 py-1.5 text-xs font-semibold text-blue-100 transition hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {validatingId === upload.id ? "Validating..." : upload.status === "scanning" ? "Continue validation" : "Validate file"}
+                      {validatingId === upload.id ? "Validating..." : upload.status === "scanning" ? "Retry validation" : "Validate file"}
                     </button>
                   )}
                   {["pending", "quarantined", "rejected", "blocked"].includes(upload.status) && (

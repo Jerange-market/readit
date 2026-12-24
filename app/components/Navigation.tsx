@@ -378,7 +378,14 @@ export default function Navigation() {
                     </svg>
                     Author dashboard
                   </Link>
-                  <Link href="/upload" onClick={closeMenu} className={drawerLinkClass("/upload", true)}>
+                  <Link href="/studio" onClick={closeMenu} aria-current={pathname === "/studio" ? "page" : undefined} className={drawerLinkClass("/studio", true)}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                    </svg>
+                    Writing Studio
+                  </Link>
+                  <Link href="/upload" onClick={closeMenu} aria-current={pathname === "/upload" ? "page" : undefined} className={drawerLinkClass("/upload", true)}>
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
                     </svg>

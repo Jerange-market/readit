@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FormattedBookPage } from "../../../../lib/bookFormatting";
 import { bookTextSafetyError } from "../../../../lib/bookSafety";
 import { BookFileParseError, parseBookFile } from "../../../../lib/parseBookFile";
@@ -29,6 +30,60 @@ function chapterSummary(pages: FormattedBookPage[]) {
 
 function extensionForFormat(fileFormat: string) {
   return fileFormat === "txt" ? ".txt" : fileFormat === "pdf" ? ".pdf" : ".docx";
+}
+
+const VALIDATION_INTERRUPTED_REASON = "We couldn't finish checking this upload. Please try again.";
+
+async function markUploadForRetry(
+  serviceClient: SupabaseClient,
+  uploadId: string,
+  userId: string,
+  reason: string,
+) {
+  const now = new Date().toISOString();
+  const { error } = await serviceClient
+    .from("uploads")
+    .update({
+      status: "draft",
+      scan_status: "failed",
+      scan_engine: "basic-local-v1",
+      scan_completed_at: now,
+      scan_reason: reason,
+      quarantine_reason: null,
+      duplicate_of: null,
+      ready_at: null,
+      updated_at: now,
+    })
+    .eq("id", uploadId)
+    .eq("user_id", userId);
+  if (error) {
+    console.error("Could not reset an upload after a validation failure:", error.message);
+  }
+}
+
+async function findDuplicateUpload(
+  serviceClient: SupabaseClient,
+  fileSha256: string,
+  uploadId: string,
+) {
+  let lastError: { message?: string; code?: string } | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { data, error } = await serviceClient
+      .from("uploads")
+      .select("id")
+      .eq("file_sha256", fileSha256)
+      .neq("id", uploadId)
+      .in("status", ["pending", "ready", "published", "approved", "scanning"])
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (!error) return { duplicate: data, error: null };
+    lastError = error;
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return { duplicate: null, error: lastError };
 }
 
 export async function POST(
@@ -117,9 +172,22 @@ export async function POST(
     }, { status: 202 });
   }
 
-  const { data: file, error: fileError } = await userClient.storage
-    .from("book-uploads")
-    .download(upload.file_path);
+  let file: Blob | null = null;
+  let fileError: { message?: string } | null = null;
+  try {
+    const downloaded = await userClient.storage
+      .from("book-uploads")
+      .download(upload.file_path);
+    file = downloaded.data;
+    fileError = downloaded.error;
+  } catch (error) {
+    console.error("Could not download an upload for validation:", error instanceof Error ? error.message : error);
+    await markUploadForRetry(serviceClient, id, userId, VALIDATION_INTERRUPTED_REASON);
+    return jsonError(VALIDATION_INTERRUPTED_REASON, 503, {
+      reason_code: "file_download_failed",
+      retryable: true,
+    });
+  }
   if (fileError || !file) {
     const reason = "The uploaded file could not be retrieved. Upload it again or contact support.";
     await serviceClient
@@ -155,7 +223,17 @@ export async function POST(
     return jsonError(reason, 413, { reason_code: "file_size_invalid" });
   }
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch (error) {
+    console.error("Could not read an upload for validation:", error instanceof Error ? error.message : error);
+    await markUploadForRetry(serviceClient, id, userId, VALIDATION_INTERRUPTED_REASON);
+    return jsonError(VALIDATION_INTERRUPTED_REASON, 503, {
+      reason_code: "file_read_failed",
+      retryable: true,
+    });
+  }
   const serverSha256 = createHash("sha256").update(bytes).digest("hex");
   const expectedMime = expectedMimeType(upload.file_format);
   const recordedExtension = extensionForFormat(upload.file_format);
@@ -287,19 +365,13 @@ export async function POST(
     parsed_at: new Date().toISOString(),
   };
 
-  const { data: duplicate, error: duplicateError } = await serviceClient
-    .from("uploads")
-    .select("id")
-    .eq("file_sha256", serverSha256)
-    .neq("id", id)
-    .in("status", ["pending", "ready", "published", "approved", "scanning"])
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const { duplicate, error: duplicateError } = await findDuplicateUpload(serviceClient, serverSha256, id);
   if (duplicateError) {
-    console.error("Could not check for a duplicate upload:", duplicateError.message);
-    return jsonError("Could not finish checking this upload. Please try again.", 500, {
+    console.error("Could not check for a duplicate upload:", duplicateError.message ?? "Unknown error");
+    await markUploadForRetry(serviceClient, id, userId, VALIDATION_INTERRUPTED_REASON);
+    return jsonError(VALIDATION_INTERRUPTED_REASON, 503, {
       reason_code: "duplicate_check_failed",
+      retryable: true,
     });
   }
 
@@ -337,8 +409,10 @@ export async function POST(
     .eq("user_id", userId);
   if (updateError) {
     console.error("Could not record upload validation:", updateError.message);
-    return jsonError("Could not save the validation result. Please try again.", 500, {
+    await markUploadForRetry(serviceClient, id, userId, VALIDATION_INTERRUPTED_REASON);
+    return jsonError(VALIDATION_INTERRUPTED_REASON, 503, {
       reason_code: "validation_save_failed",
+      retryable: true,
     });
   }
 

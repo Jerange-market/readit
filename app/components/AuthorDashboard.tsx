@@ -365,12 +365,20 @@ export default function AuthorDashboard() {
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
                 Once a book is published, its reader ratings and likes will appear on this dashboard.
               </p>
-              <Link
-                href="/upload"
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500"
-              >
-                Upload a book
-              </Link>
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                <Link
+                  href="/upload"
+                  className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500"
+                >
+                  Upload a book
+                </Link>
+                <Link
+                  href="/studio"
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-5 py-2.5 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+                >
+                  Write in Studio
+                </Link>
+              </div>
             </div>
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
