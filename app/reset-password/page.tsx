@@ -107,7 +107,7 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthShell>
-      <section className="rounded-[1.75rem] border border-white/10 bg-[#0b1b32]/80 p-6 text-slate-100 shadow-[0_32px_80px_-32px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
+      <section className="rounded-[1.75rem] border border-white/10 bg-[#161d29]/80 p-6 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:p-8">
         <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">
           ReadIt account
         </span>
@@ -133,7 +133,7 @@ export default function ResetPasswordPage() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="At least 6 characters"
-                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 px-4 py-3.5 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="w-full rounded-2xl border border-white/10 bg-[#101622]/90 px-4 py-3.5 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
               />
             </div>
             <div>
@@ -149,13 +149,13 @@ export default function ResetPasswordPage() {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 placeholder="Repeat your new password"
-                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 px-4 py-3.5 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="w-full rounded-2xl border border-white/10 bg-[#101622]/90 px-4 py-3.5 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_20px_45px_-18px_rgba(59,130,246,0.95)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Saving..." : "Update password"}
             </button>

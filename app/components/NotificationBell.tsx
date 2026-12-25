@@ -248,7 +248,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
         <section
           id="readit-notifications"
           aria-label="Notifications"
-          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,36rem)] w-[min(25rem,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1b32]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,36rem)] w-[min(25rem,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#161d29]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-2 pb-3">
             <div>

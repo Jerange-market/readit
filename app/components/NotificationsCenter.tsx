@@ -322,7 +322,7 @@ export default function NotificationsCenter() {
       {loading ? (
         <p className="mt-6 text-sm text-slate-400">Loading notifications...</p>
       ) : groups.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-sm text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+        <p className="mt-6 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 text-sm text-slate-400 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
           {filter === "unread" ? "No unread notifications." : "No notifications in this view."}
         </p>
       ) : (
@@ -330,10 +330,10 @@ export default function NotificationsCenter() {
           {groups.map((group) => (
             <li
               key={group.key}
-              className={`rounded-2xl border p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur ${
+              className={`rounded-2xl border p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur ${
                 group.unreadCount > 0
                   ? "border-blue-400/20 bg-blue-500/[0.06]"
-                  : "border-white/10 bg-[#0b1b32]/75"
+                  : "border-white/10 bg-[#161d29]/75"
               }`}
             >
               <div className="flex items-start gap-3">

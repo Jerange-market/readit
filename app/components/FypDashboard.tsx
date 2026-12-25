@@ -75,11 +75,11 @@ type IconName =
   | "play";
 
 const FILTERS: Array<{ id: FypFilter; label: string; icon: IconName }> = [
-  { id: "all", label: "All For You", icon: "sparkles" },
-  { id: "top-rated", label: "Top Rated", icon: "star" },
+  { id: "all", label: "Featured", icon: "sparkles" },
+  { id: "top-rated", label: "Highest Rated", icon: "star" },
   { id: "most-liked", label: "Most Liked", icon: "heart" },
-  { id: "rising", label: "New & Rising", icon: "clock" },
-  { id: "read-aloud", label: "Read Aloud", icon: "headphones" },
+  { id: "rising", label: "New Releases", icon: "clock" },
+  { id: "read-aloud", label: "Narration", icon: "headphones" },
 ];
 
 const COVER_GRADIENTS = [
@@ -107,8 +107,8 @@ function Icon({ name, className = "h-4 w-4", filled = false }: { name: IconName;
     case "sparkles":
       return (
         <svg {...svgProps}>
-          <path d="M12 3.5 13.7 8l4.5 1.7-4.5 1.7L12 16l-1.7-4.6L5.8 9.7 10.3 8 12 3.5Z" />
-          <path d="m18.5 15.5.8 2.5 2.5.8-2.5.8-.8 2.4-.8-2.4-2.5-.8 2.5-.8.8-2.5Z" />
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="m15.2 8.8-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z" />
         </svg>
       );
     case "search":
@@ -194,8 +194,8 @@ function Icon({ name, className = "h-4 w-4", filled = false }: { name: IconName;
     case "fire":
       return (
         <svg {...svgProps}>
-          <path d="M12 3.5c.6 3 3.8 4.6 3.8 8.2a3.8 3.8 0 0 1-7.6 0c0-1.2.4-2.2 1.2-3.2.2 1.3.9 2 1.8 2.2.4-2.4.2-4.5.8-7.2Z" />
-          <path d="M8.5 16.5c.5 1.7 1.8 2.7 3.5 2.7s3-1 3.5-2.7" />
+          <path d="M4 17.5 9.5 12l3.5 3.5L20 7" />
+          <path d="M15.5 7H20v4.5" />
         </svg>
       );
     case "headphones":
@@ -295,50 +295,6 @@ function authorDisplayName(book: FypBookEntry) {
   return book.author_display || creatorDisplayName(book);
 }
 
-function filterTag(book: FypBookEntry, filter: FypFilter) {
-  if (filter === "top-rated") return "Top rated";
-  if (filter === "most-liked") return "Most liked";
-  if (filter === "rising") return "New & rising";
-  if (filter === "read-aloud") return "Read aloud";
-  return `#${book.rank} trending`;
-}
-
-function FypAvatar({
-  profile,
-  name,
-  size = "md",
-}: {
-  profile: CreatorProfile | null;
-  name: string;
-  size?: "sm" | "md" | "lg";
-}) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const initial = name.trim().charAt(0).toUpperCase() || "?";
-  const avatarUrl = profile?.avatar_url ?? null;
-  const showImage = Boolean(avatarUrl && failedUrl !== avatarUrl);
-  const sizeClass = size === "lg" ? "h-12 w-12 text-lg" : size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm";
-
-  return (
-    <span
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 font-bold text-white ring-1 ring-white/15 ${sizeClass}`}
-    >
-      <span>{initial}</span>
-      {showImage && avatarUrl && (
-        <Image
-          src={avatarUrl}
-          alt=""
-          aria-hidden="true"
-          fill
-          unoptimized
-          sizes="48px"
-          className="object-cover"
-          onError={() => setFailedUrl(avatarUrl)}
-        />
-      )}
-    </span>
-  );
-}
-
 function FypBookCover({
   book,
   className = "",
@@ -383,44 +339,16 @@ function FypBookCover({
 
 function FypLoadingState() {
   return (
-    <div aria-label="Loading the For You Page" role="status" className="mt-7">
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
-        <div className="rounded-[28px] border border-white/10 bg-[#0c1c34]/75 p-5 sm:p-7">
-          <div className="grid animate-pulse gap-6 sm:grid-cols-[180px_minmax(0,1fr)]">
-            <div className="mx-auto aspect-[2/3] w-40 rounded-2xl bg-white/[0.07] sm:mx-0 sm:w-full" />
-            <div className="space-y-4">
-              <div className="h-6 w-44 rounded-full bg-white/[0.07]" />
-              <div className="h-10 w-4/5 rounded-xl bg-white/[0.07]" />
-              <div className="h-4 w-1/3 rounded-full bg-white/[0.06]" />
-              <div className="space-y-2 pt-2">
-                <div className="h-3.5 w-full rounded-full bg-white/[0.05]" />
-                <div className="h-3.5 w-11/12 rounded-full bg-white/[0.05]" />
-                <div className="h-3.5 w-3/4 rounded-full bg-white/[0.05]" />
-              </div>
-              <div className="flex gap-3 pt-3">
-                <div className="h-11 w-32 rounded-xl bg-blue-500/20" />
-                <div className="h-11 w-28 rounded-xl bg-white/[0.06]" />
-              </div>
-            </div>
+    <div aria-label="Loading the For You Page" role="status" className="mt-6">
+      <div className="h-[340px] animate-pulse rounded-2xl border border-white/[0.08] bg-[#161d29]/85 sm:h-[400px]" />
+      <div className="mt-8 h-5 w-40 animate-pulse rounded-full bg-white/[0.06]" />
+      <div className="mt-4 flex gap-4 overflow-hidden">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="w-40 shrink-0 animate-pulse space-y-3 sm:w-44">
+            <div className="aspect-[2/3] rounded-xl bg-white/[0.07]" />
+            <div className="h-4 w-4/5 rounded-full bg-white/[0.06]" />
           </div>
-        </div>
-        <div className="h-[360px] animate-pulse rounded-[28px] border border-white/10 bg-[#0c1c34]/75" />
-      </div>
-      <div className="mt-9 space-y-4">
-        <div className="h-6 w-56 animate-pulse rounded-full bg-white/[0.07]" />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="flex animate-pulse gap-4 rounded-2xl border border-white/10 bg-[#0c1c34]/65 p-3">
-              <div className="aspect-[2/3] w-20 shrink-0 rounded-xl bg-white/[0.07] sm:w-24" />
-              <div className="flex-1 space-y-3 py-1">
-                <div className="h-3 w-20 rounded-full bg-white/[0.07]" />
-                <div className="h-5 w-4/5 rounded-lg bg-white/[0.07]" />
-                <div className="h-3 w-1/2 rounded-full bg-white/[0.05]" />
-                <div className="h-8 w-full rounded-lg bg-white/[0.05]" />
-              </div>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -428,39 +356,35 @@ function FypLoadingState() {
 
 function EmptyFypState() {
   return (
-    <div className="mt-8 flex flex-col items-center justify-center overflow-hidden rounded-[28px] border border-white/10 bg-[#0c1c34]/70 px-6 py-16 text-center shadow-[0_30px_80px_-36px_rgba(2,8,23,0.95)]">
-      <div className="relative">
-        <div className="absolute inset-0 rounded-full bg-blue-500/30 blur-2xl" />
-        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-400/20 bg-gradient-to-br from-blue-500/20 to-cyan-400/10 text-blue-300">
-          <Icon name="sparkles" className="h-8 w-8" />
-        </div>
+    <div className="mt-8 flex flex-col items-center justify-center overflow-hidden rounded-[24px] border border-white/[0.09] bg-[#161d29]/90 px-6 py-16 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-300">
+        <Icon name="sparkles" className="h-7 w-7" />
       </div>
-      <p className="mt-6 text-[11px] font-bold uppercase tracking-[0.22em] text-blue-300">Community stories</p>
-      <h2 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-3xl">Your For You Page is warming up</h2>
+      <p className="mt-6 text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500">Catalog</p>
+      <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">No community titles yet</h2>
       <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-        Books published by ReadIt creators will appear here as soon as they are published. This feed only shows real
-        books written and shared by people in the ReadIt community.
+        Community-published books appear here once they pass review. Browse the wider catalog or publish your own work.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Link
           href="/upload"
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
         >
           <Icon name="upload" className="h-4 w-4" />
-          Upload your book
+          Publish a book
         </Link>
         <Link
           href="/studio"
-          className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-5 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+          className="readit-social-pill inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
         >
-          Write in Studio
+          Writing Studio
         </Link>
         <Link
           href="/search"
-          className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+          className="readit-social-pill inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
         >
           <Icon name="search" className="h-4 w-4" />
-          Explore the catalog
+          Browse catalog
         </Link>
       </div>
     </div>
@@ -716,459 +640,222 @@ export default function FypDashboard() {
     }
   };
 
-  const selectedFilterLabel = FILTERS.find((item) => item.id === filter)?.label ?? "All For You";
   const featuredBadge = !featured
     ? ""
     : filter === "top-rated"
-      ? "Top rated on ReadIt"
+      ? "Highest rated"
       : filter === "most-liked"
-        ? "Most liked on ReadIt"
+        ? "Most liked"
         : filter === "rising"
-          ? "Rising on ReadIt"
+          ? "New release"
           : filter === "read-aloud"
-            ? "Read-aloud pick"
-            : `Trending #${featured.rank} on ReadIt`;
+            ? "Narration available"
+            : `Featured #${featured.rank}`;
 
   return (
-    <div className="relative min-h-screen scroll-smooth bg-[#060f1e] text-slate-100 selection:bg-blue-500/40">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-32 top-[-12rem] h-[34rem] w-[34rem] rounded-full bg-blue-700/20 blur-[120px]" />
-        <div className="absolute right-[-10rem] top-24 h-[30rem] w-[30rem] rounded-full bg-cyan-500/10 blur-[120px]" />
-        <div className="absolute bottom-[-16rem] left-1/3 h-[32rem] w-[32rem] rounded-full bg-indigo-600/10 blur-[130px]" />
-        <div
-          className="absolute inset-0 opacity-[0.18]"
-          style={{
-            backgroundImage:
-              "linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px)",
-            backgroundSize: "56px 56px",
-          }}
-        />
-      </div>
+    <div className="relative min-h-screen bg-[#0b0f17] text-slate-100 selection:bg-blue-500/40">
+      <main className="relative mx-auto w-full max-w-[1440px] px-4 pb-16 pt-5 sm:px-6 lg:px-8">
+        <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="FYP filters">
+          {FILTERS.map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setFilter(item.id);
+                  setShowAll(false);
+                }}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                  active
+                    ? "border-blue-400/30 bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)]"
+                    : "readit-social-pill"
+                }`}
+              >
+                <Icon name={item.icon} className="h-4 w-4" filled={item.id === "top-rated"} />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
 
-<main className="relative mx-auto w-full max-w-[1380px] px-4 pb-14 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-20">
-            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="FYP filters">
-              {FILTERS.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setFilter(item.id);
-                      setShowAll(false);
-                    }}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                      active
-                        ? "border-blue-400/40 bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_12px_30px_-14px_rgba(59,130,246,0.95)]"
-                        : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
-                    }`}
-                  >
-                    <Icon name={item.icon} className="h-4 w-4" filled={item.id === "top-rated"} />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {loading ? (
-              <FypLoadingState />
-            ) : error ? (
-              <div className="mt-8 flex flex-col items-center justify-center rounded-[28px] border border-rose-400/20 bg-rose-500/[0.06] px-6 py-16 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-500/10 text-rose-300">
-                  <Icon name="library" className="h-7 w-7" />
-                </div>
-                <h2 className="mt-5 text-2xl font-black tracking-tight text-white">We couldn&apos;t load your FYP</h2>
-                <p className="mt-2 max-w-lg text-sm leading-6 text-slate-400">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => setReloadToken((value) => value + 1)}
-                  className="mt-6 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+        {loading ? (
+          <FypLoadingState />
+        ) : error ? (
+          <div className="mt-8 flex min-h-[320px] flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#161d29]/85 px-6 py-14 text-center">
+            <h2 className="text-xl font-bold text-white">Could not load the feed</h2>
+            <p className="mt-2 max-w-md text-sm leading-6 text-slate-400">{error}</p>
+            <button
+              type="button"
+              onClick={() => setReloadToken((value) => value + 1)}
+              className="mt-6 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              Try again
+            </button>
+          </div>
+        ) : !featured ? (
+          <EmptyFypState />
+        ) : (
+          <>
+            <section className="relative mt-5 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161d29]">
+              <div className="absolute inset-0 opacity-30" style={{ backgroundImage: coverGradient(featured) }} />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0b0f17] via-[#0b0f17]/90 to-[#0b0f17]/30" />
+              <div className="relative grid gap-6 p-5 sm:grid-cols-[170px_minmax(0,1fr)] sm:items-end sm:p-7 lg:grid-cols-[200px_minmax(0,1fr)] lg:p-9">
+                <Link
+                  href={`/works/${featured.id}`}
+                  className="hidden w-full overflow-hidden rounded-xl shadow-[0_18px_40px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 transition duration-300 hover:ring-blue-400/40 sm:block"
+                  aria-label={`View ${featured.title}`}
                 >
-                  Try again
-                </button>
-              </div>
-            ) : !featured ? (
-              <EmptyFypState />
-            ) : (
-              <>
-                <section className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px]" aria-label="Featured trending book">
-                  <article className="group relative overflow-hidden rounded-[28px] border border-white/10 bg-[linear-gradient(135deg,rgba(15,32,59,0.98),rgba(7,19,37,0.98))] p-5 shadow-[0_32px_90px_-38px_rgba(2,8,23,0.95)] sm:p-7">
-                    <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-500/20 blur-3xl transition duration-700 group-hover:bg-blue-400/25" />
-                    <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
+                  <FypBookCover book={featured} className="aspect-[2/3] w-full" />
+                </Link>
 
-                    <div className="relative grid gap-6 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-start lg:grid-cols-[190px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)] 2xl:grid-cols-[210px_minmax(0,1fr)]">
-                      <div className="relative mx-auto w-40 sm:mx-0 sm:w-full">
-                        <div className="absolute -inset-6 rounded-[2rem] bg-blue-500/20 blur-3xl" />
-                        <div className="relative [transform:perspective(1100px)_rotateY(-8deg)] transition duration-500 group-hover:[transform:perspective(1100px)_rotateY(0deg)_translateY(-2px)]">
-                          <FypBookCover book={featured} className="aspect-[2/3] w-full" />
-                        </div>
-                      </div>
-
-                      <div className="flex min-w-0 flex-col">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/25 bg-blue-500/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-blue-200">
-                            <Icon name="fire" className="h-3.5 w-3.5 text-blue-300" />
-                            {featuredBadge}
-                          </span>
-                          <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-300">
-                            ReadIt Original
-                          </span>
-                          {featured.tts_allowed && (
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/15 bg-cyan-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
-                              <Icon name="headphones" className="h-3.5 w-3.5" />
-                              Read aloud
-                            </span>
-                          )}
-                        </div>
-
-                        <h2 className="mt-4 text-2xl font-black leading-tight tracking-[-0.025em] text-white sm:text-3xl lg:text-[2rem]">
-                          <Link href={`/works/${featured.id}`} className="transition hover:text-blue-200">
-                            {featured.title}
-                          </Link>
-                        </h2>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>by</span>
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-                              {authorDisplayName(featured)}
-                              {featured.creator?.is_verified && <VerifiedBadge className="h-4 w-4" />}
-                            </span>
-                          </span>
-                          {featured.creator?.username && (
-                            <>
-                              <span className="text-slate-500">·</span>
-                              <Link
-                                href={`/u/${encodeURIComponent(featured.creator.username)}`}
-                                className="font-medium text-blue-300 transition hover:text-blue-200"
-                              >
-                                Published by @{featured.creator.username}
-                              </Link>
-                            </>
-                          )}
-                        </div>
-
-                        <p className="mt-4 line-clamp-4 text-sm leading-6 text-slate-300/85 sm:text-[15px]">
-                          {featured.description ||
-                            "This ReadIt creator hasn't added a description yet. Open the book to start reading."}
-                        </p>
-
-                        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
-                          {Number(featured.rating_count ?? 0) > 0 ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              <Icon name="star" className="h-4 w-4 text-amber-400" filled />
-                              <span className="font-bold text-white">{Number(featured.rating_avg ?? 0).toFixed(1)}</span>
-                              <span>
-                                ({formatCount(Number(featured.rating_count ?? 0))}{" "}
-                                {Number(featured.rating_count ?? 0) === 1 ? "rating" : "ratings"})
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5">
-                              <Icon name="star" className="h-4 w-4 text-slate-500" />
-                              Be the first to rate
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-1.5">
-                            <Icon name="heart" className="h-4 w-4 text-rose-400" filled={Number(featured.like_count ?? 0) > 0} />
-                            {formatCount(Number(featured.like_count ?? 0))}{" "}
-                            {Number(featured.like_count ?? 0) === 1 ? "like" : "likes"}
-                          </span>
-                        </div>
-
-                        <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3">
-                          <Link
-                            href={`/works/${featured.id}/read`}
-                            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_42px_-16px_rgba(59,130,246,0.95)] transition hover:from-blue-500 hover:to-blue-400"
-                          >
-                            <Icon name="play" className="h-4 w-4" filled />
-                            Read now
-                          </Link>
-                          <Link
-                            href={`/works/${featured.id}`}
-                            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-                          >
-                            Details
-                            <Icon name="arrow-right" className="h-4 w-4 text-slate-400" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => void addToLibrary(featured)}
-                            disabled={savingBookId === featured.id}
-                            className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition disabled:cursor-wait disabled:opacity-60 ${
-                              savedWorkIds.has(featured.id)
-                                ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
-                                : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-blue-400/30 hover:bg-white/[0.08] hover:text-white"
-                            }`}
-                            aria-label={
-                              savedWorkIds.has(featured.id)
-                                ? `${featured.title} is in your library`
-                                : `Add ${featured.title} to your library`
-                            }
-                            title={savedWorkIds.has(featured.id) ? "In your library" : "Add to library"}
-                          >
-                            <Icon name="bookmark" className="h-[18px] w-[18px]" filled={savedWorkIds.has(featured.id)} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-
-                  <aside className="rounded-[28px] border border-white/10 bg-[#0b1b32]/80 p-5 shadow-[0_30px_80px_-38px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
-                        <Icon name="sparkles" className="h-[18px] w-[18px]" />
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-300">{featuredBadge}</span>
+                  <h1 className="mt-2 line-clamp-2 text-2xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+                    <Link href={`/works/${featured.id}`} className="transition hover:text-blue-200">
+                      {featured.title}
+                    </Link>
+                  </h1>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+                    <span className="font-medium">{authorDisplayName(featured)}</span>
+                    {featured.creator?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+                    {featured.creator?.username && (
+                      <Link href={`/u/${encodeURIComponent(featured.creator.username)}`} className="text-slate-400 transition hover:text-white">
+                        @{featured.creator.username}
+                      </Link>
+                    )}
+                    {Number(featured.rating_count ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 text-slate-300">
+                        <Icon name="star" className="h-3.5 w-3.5 text-amber-400" filled />
+                        {Number(featured.rating_avg ?? 0).toFixed(1)}
+                        <span className="text-slate-500">({formatCount(Number(featured.rating_count ?? 0))})</span>
                       </span>
-                      <div>
-                        <h2 className="text-sm font-bold text-white">Why it&apos;s on your FYP</h2>
-                        <p className="text-[11px] text-slate-500">Live signals from the ReadIt community.</p>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 space-y-3">
-                      <div className="flex gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-300">
-                          <Icon name="fire" className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">
-                            {featured.rank === 1 ? "Leading the FYP right now" : `Trending #${featured.rank} in ReadIt`}
-                          </p>
-                          <p className="mt-1 text-[11px] leading-5 text-slate-400">
-                            Ranked by likes, ratings, and recent reader momentum.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/10 text-amber-300">
-                          <Icon name="star" className="h-4 w-4" filled />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">Reader response</p>
-                          <p className="mt-1 text-[11px] leading-5 text-slate-400">
-                            {Number(featured.rating_count ?? 0) > 0
-                              ? `${Number(featured.rating_avg ?? 0).toFixed(1)} average from ${formatCount(Number(featured.rating_count ?? 0))} ${
-                                  Number(featured.rating_count ?? 0) === 1 ? "rating" : "ratings"
-                                }.`
-                              : "No ratings yet — be the first reader to rate it."}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
-                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-300">
-                          <Icon name="heart" className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white">
-                            {formatCount(Number(featured.like_count ?? 0))}{" "}
-                            {Number(featured.like_count ?? 0) === 1 ? "reader likes it" : "readers like it"}
-                          </p>
-                          <p className="mt-1 text-[11px] leading-5 text-slate-400">
-                            {Number(featured.like_count ?? 0) > 0
-                              ? "A strong signal that this story is connecting with readers."
-                              : "A new creator story ready to be discovered."}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-blue-500/10 to-cyan-400/[0.03] p-3">
-                      <div className="flex items-center gap-3">
-                        <FypAvatar profile={featured.creator} name={creatorDisplayName(featured)} />
-                        <div className="min-w-0 flex-1">
-                          <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-white">
-                            <span className="truncate">{creatorDisplayName(featured)}</span>
-                            {featured.creator?.is_verified && <VerifiedBadge className="h-4 w-4" />}
-                          </p>
-                          <p className="truncate text-[11px] text-slate-400">
-                            {featured.creator?.username ? `@${featured.creator.username}` : "ReadIt creator"}
-                          </p>
-                        </div>
-                        {featured.creator?.username && (
-                          <Link
-                            href={`/u/${encodeURIComponent(featured.creator.username)}`}
-                            aria-label={`View ${creatorDisplayName(featured)}'s profile`}
-                            className="rounded-lg border border-white/10 bg-white/[0.04] p-2 text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
-                          >
-                            <Icon name="arrow-right" className="h-4 w-4" />
-                          </Link>
-                        )}
-                      </div>
-                      <p className="mt-3 flex items-start gap-2 text-[11px] leading-5 text-slate-400">
-                        <Icon name="check" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        Published by a ReadIt community member. Only user-published books appear on the FYP.
-                      </p>
-                    </div>
-                  </aside>
-                </section>
-
-                <section className="mt-9" aria-labelledby="fyp-feed-heading">
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h2 id="fyp-feed-heading" className="text-xl font-black tracking-tight text-white sm:text-2xl">
-                          More on your <span className="text-blue-300">FYP feed</span>
-                        </h2>
-                        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          {selectedFilterLabel}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-sm text-slate-500">
-                        {feedBooks.length > 0
-                          ? "Keep exploring what ReadIt readers are loving right now."
-                          : "This is the only creator book in this view right now."}
-                      </p>
-                    </div>
-                    {feedBooks.length > 6 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAll((current) => !current)}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-blue-300 transition hover:text-blue-200"
-                      >
-                        {showAll ? "Show less" : `Show all ${feedBooks.length}`}
-                        <Icon name="arrow-right" className="h-4 w-4" />
-                      </button>
                     )}
                   </div>
 
-                  {displayedFeed.length > 0 ? (
-                    <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                      {displayedFeed.map((book) => {
-                        const isSaved = savedWorkIds.has(book.id);
-                        const ratingCount = Number(book.rating_count ?? 0) || 0;
-                        const ratingValue = Number(book.rating_avg ?? 0) || 0;
-                        const likeCount = Number(book.like_count ?? 0) || 0;
-
-                        return (
-                          <article
-                            key={book.id}
-                            className="group flex gap-4 rounded-2xl border border-white/10 bg-[#0b1b32]/70 p-3 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] transition duration-300 hover:-translate-y-0.5 hover:border-blue-400/35 hover:bg-[#10243f] hover:shadow-[0_28px_60px_-28px_rgba(37,99,235,0.55)]"
-                          >
-                            <Link
-                              href={`/works/${book.id}`}
-                              className="relative block w-20 shrink-0 self-start transition duration-500 group-hover:scale-[1.025] sm:w-24"
-                              aria-label={`View ${book.title}`}
-                            >
-                              <FypBookCover book={book} className="aspect-[2/3] w-full" />
-                            </Link>
-
-                            <div className="flex min-w-0 flex-1 flex-col">
-                              <div className="flex items-start justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 rounded-full border border-blue-400/15 bg-blue-500/10 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.14em] text-blue-200">
-                                  <Icon name="fire" className="h-3 w-3" />
-                                  {filterTag(book, filter)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => void addToLibrary(book)}
-                                  disabled={savingBookId === book.id}
-                                  aria-label={
-                                    isSaved
-                                      ? `${book.title} is in your library`
-                                      : `Add ${book.title} to your library`
-                                  }
-                                  title={isSaved ? "In your library" : "Add to library"}
-                                  className={`shrink-0 rounded-lg border p-1.5 transition disabled:cursor-wait disabled:opacity-60 ${
-                                    isSaved
-                                      ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
-                                      : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-blue-400/30 hover:bg-white/[0.08] hover:text-white"
-                                  }`}
-                                >
-                                  <Icon name="bookmark" className="h-3.5 w-3.5" filled={isSaved} />
-                                </button>
-                              </div>
-
-                              <h3 className="mt-2 line-clamp-2 text-sm font-bold leading-snug text-white transition group-hover:text-blue-200 sm:text-[15px]">
-                                <Link href={`/works/${book.id}`}>{book.title}</Link>
-                              </h3>
-                              <p className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-slate-400">
-                                <span className="truncate">{authorDisplayName(book)}</span>
-                                {book.creator?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
-                              </p>
-
-                              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                                {ratingCount > 0 ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <Icon name="star" className="h-3.5 w-3.5 text-amber-400" filled />
-                                    <span className="font-semibold text-slate-200">{ratingValue.toFixed(1)}</span>
-                                    <span className="text-slate-500">({formatCount(ratingCount)})</span>
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-500">New arrival</span>
-                                )}
-                                <span className="inline-flex items-center gap-1">
-                                  <Icon name="heart" className="h-3.5 w-3.5 text-rose-400" filled={likeCount > 0} />
-                                  {formatCount(likeCount)}
-                                </span>
-                              </div>
-
-                              <div className="mt-auto flex items-center gap-2 pt-3">
-                                <Link
-                                  href={`/works/${book.id}/read`}
-                                  className="flex-1 rounded-lg bg-blue-600 px-2.5 py-2 text-center text-[11px] font-semibold text-white transition hover:bg-blue-500"
-                                >
-                                  Read
-                                </Link>
-                                <Link
-                                  href={`/works/${book.id}`}
-                                  className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[11px] font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
-                                >
-                                  Details
-                                </Link>
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-dashed border-white/15 bg-white/[0.025] p-5 sm:flex-row sm:items-center">
-                      <div>
-                        <p className="text-sm font-semibold text-white">More creator stories are on the way.</p>
-                        <p className="mt-1 text-xs leading-5 text-slate-400">
-                          Try another filter, or share your own book with the ReadIt community.
-                        </p>
-                      </div>
-                      <Link
-                        href="/upload"
-                        className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.09]"
-                      >
-                        <Icon name="upload" className="h-4 w-4" />
-                        Upload a book
-                      </Link>
-                    </div>
-                  )}
-                </section>
-
-                <section className="mt-10 overflow-hidden rounded-[28px] border border-blue-400/15 bg-gradient-to-r from-blue-600/20 via-[#0b1b32]/80 to-cyan-500/10 p-6 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-7">
-                  <div className="flex items-start gap-4">
-                    <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05] text-blue-300 sm:flex">
-                      <Icon name="sparkles" className="h-6 w-6" />
-                    </span>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-300">Creator spotlight</p>
-                      <h2 className="mt-1.5 text-xl font-black tracking-tight text-white sm:text-2xl">
-                        Your story could be next on the FYP.
-                      </h2>
-                      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-                        Upload your book, share it with the ReadIt community, and let readers discover it through likes,
-                        ratings, and word of mouth.
-                      </p>
-                    </div>
+                  <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                    <Link
+                      href={`/works/${featured.id}/read`}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+                    >
+                      <Icon name="play" className="h-4 w-4" filled />
+                      Read now
+                    </Link>
+                    <Link
+                      href={`/works/${featured.id}`}
+                      className="readit-social-pill inline-flex items-center rounded-lg px-4 py-2.5 text-sm font-semibold"
+                    >
+                      Details
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void addToLibrary(featured)}
+                      disabled={savingBookId === featured.id}
+                      className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition disabled:cursor-wait disabled:opacity-60 ${
+                        savedWorkIds.has(featured.id)
+                          ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
+                          : "readit-social-pill"
+                      }`}
+                      aria-label={
+                        savedWorkIds.has(featured.id)
+                          ? `${featured.title} is in your library`
+                          : `Add ${featured.title} to your library`
+                      }
+                      title={savedWorkIds.has(featured.id) ? "In your library" : "Add to library"}
+                    >
+                      <Icon name="bookmark" className="h-[18px] w-[18px]" filled={savedWorkIds.has(featured.id)} />
+                    </button>
                   </div>
-                  <Link
-                    href="/upload"
-                    className="mt-5 inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500 sm:mt-0"
+                </div>
+              </div>
+            </section>
+
+            <section className="mt-9" aria-labelledby="fyp-feed-heading">
+              <div className="flex items-end justify-between gap-3">
+                <h2 id="fyp-feed-heading" className="text-lg font-bold tracking-tight text-white sm:text-xl">
+                  More to explore
+                </h2>
+                {feedBooks.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((current) => !current)}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-blue-300 transition hover:text-blue-200"
                   >
-                    <Icon name="upload" className="h-4 w-4" />
-                    Share your book
+                    {showAll ? "Show less" : `Show all ${feedBooks.length}`}
+                    <Icon name="arrow-right" className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {displayedFeed.length > 0 ? (
+                <div className="mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 sm:gap-5">
+                  {displayedFeed.map((book) => {
+                    const isSaved = savedWorkIds.has(book.id);
+                    const ratingCount = Number(book.rating_count ?? 0) || 0;
+                    const ratingValue = Number(book.rating_avg ?? 0) || 0;
+                    return (
+                      <article key={book.id} className="group relative w-40 shrink-0 snap-start sm:w-44">
+                        <div className="relative">
+                          <Link
+                            href={`/works/${book.id}`}
+                            className="block overflow-hidden rounded-xl ring-1 ring-white/10 transition duration-300 group-hover:scale-[1.03] group-hover:ring-blue-400/40"
+                            aria-label={`View ${book.title}`}
+                          >
+                            <FypBookCover book={book} className="aspect-[2/3] w-full" />
+                          </Link>
+                          {ratingCount > 0 && (
+                            <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                              <Icon name="star" className="h-2.5 w-2.5 text-amber-400" filled />
+                              {ratingValue.toFixed(1)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void addToLibrary(book)}
+                            disabled={savingBookId === book.id}
+                            aria-label={
+                              isSaved
+                                ? `${book.title} is in your library`
+                                : `Add ${book.title} to your library`
+                            }
+                            title={isSaved ? "In your library" : "Add to library"}
+                            className={`absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm transition disabled:cursor-wait disabled:opacity-60 ${
+                              isSaved
+                                ? "border-blue-400/40 bg-blue-600/85 text-white"
+                                : "border-white/25 bg-black/55 text-white hover:bg-black/75"
+                            }`}
+                          >
+                            <Icon name="bookmark" className="h-4 w-4" filled={isSaved} />
+                          </button>
+                        </div>
+                        <div className="mt-2.5 min-w-0">
+                          <Link
+                            href={`/works/${book.id}`}
+                            className="block truncate text-sm font-semibold text-slate-100 transition group-hover:text-blue-200"
+                          >
+                            {book.title}
+                          </Link>
+                          <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
+                            <span className="truncate">{authorDisplayName(book)}</span>
+                            {book.creator?.is_verified && <VerifiedBadge className="h-3 w-3 shrink-0" />}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mt-4 flex flex-col items-start justify-between gap-4 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] p-5 sm:flex-row sm:items-center">
+                  <p className="text-sm text-slate-400">No other titles in this view.</p>
+                  <Link href="/upload" className="readit-social-pill rounded-lg px-4 py-2 text-sm font-semibold">
+                    Publish a book
                   </Link>
-                </section>
-              </>
-            )}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </main>
     </div>
   );

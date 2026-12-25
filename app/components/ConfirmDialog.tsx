@@ -87,7 +87,7 @@ export default function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#0b1b32] p-5 text-slate-100 shadow-[0_34px_90px_-24px_rgba(0,0,0,0.95)] sm:p-6"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#161d29] p-5 text-slate-100 shadow-[0_34px_90px_-24px_rgba(0,0,0,0.95)] sm:p-6"
       >
         <div className="flex items-start gap-4">
           <span
@@ -137,7 +137,7 @@ export default function ConfirmDialog({
             className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
               tone === "danger"
                 ? "bg-rose-600 text-white shadow-[0_14px_34px_-14px_rgba(225,29,72,0.9)] hover:bg-rose-500"
-                : "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] hover:from-blue-500 hover:to-blue-400"
+                : "bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] hover:bg-blue-500"
             }`}
           >
             {confirmLabel}

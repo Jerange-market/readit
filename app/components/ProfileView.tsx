@@ -134,7 +134,7 @@ function BookShelf({
         {action && (
           <Link
             href={action.href}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
           >
             <span aria-hidden="true" className="text-lg leading-none">+</span>
             {action.label}
@@ -178,7 +178,7 @@ function BookShelf({
                       }
                     }
                   : undefined}
-                className="block rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-3 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-1 hover:border-blue-400/30 hover:bg-[#0d2140]/80"
+                className="block rounded-2xl border border-white/10 bg-[#161d29]/65 p-3 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur transition hover:-translate-y-1 hover:border-blue-400/30 hover:bg-[#0d2140]/80"
               >
                 <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-[0_18px_36px_-18px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
                   {book.cover_url && (
@@ -258,7 +258,7 @@ function ProfileAvatar({ src, name }: { src: string | null; name: string }) {
     <div
       role="img"
       aria-label={`Profile picture for ${name}`}
-      className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 text-3xl font-black text-white shadow-[0_24px_50px_-20px_rgba(37,99,235,0.9)] ring-4 ring-[#0b1b32] sm:h-28 sm:w-28"
+      className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 text-3xl font-black text-white shadow-[0_24px_50px_-20px_rgba(37,99,235,0.9)] ring-4 ring-[#161d29] sm:h-28 sm:w-28"
     >
       <span>{initial}</span>
       {src && (
@@ -739,7 +739,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-6xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/70 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/70 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
           Loading profile...
         </div>
@@ -750,7 +750,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
   if (!profile) {
     return (
       <main className="mx-auto min-h-screen max-w-4xl px-4 py-12 text-slate-100 sm:px-8">
-        <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+        <div className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-8 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <h1 className="text-xl font-bold text-white">Profile unavailable</h1>
           <p className="mt-2 text-sm leading-6 text-slate-400">We could not load this profile right now.</p>
           {!viewerId && (
@@ -843,14 +843,14 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
-      <section className="overflow-hidden rounded-3xl border border-white/10 bg-[#0b1b32]/75 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
+      <section className="overflow-hidden rounded-3xl border border-white/10 bg-[#161d29]/75 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
         <div className="relative h-36 overflow-hidden sm:h-52">
           <div
             aria-hidden="true"
             className="absolute inset-0"
             style={{
               backgroundImage:
-                "radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.55), transparent 42%), radial-gradient(circle at 82% 35%, rgba(6, 182, 212, 0.32), transparent 38%), linear-gradient(135deg, #0a1d3b 0%, #0d2a55 48%, #071426 100%)",
+                "radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.55), transparent 42%), radial-gradient(circle at 82% 35%, rgba(6, 182, 212, 0.32), transparent 38%), linear-gradient(135deg, #0a1d3b 0%, #0d2a55 48%, #111927 100%)",
             }}
           />
           {profile.background_image_url && (
@@ -869,7 +869,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
           <div aria-hidden="true" className="profile-banner-fade absolute inset-0" />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-slate-950/15 via-transparent to-[#0b1b32]/55"
+            className="absolute inset-0 bg-gradient-to-b from-slate-950/15 via-transparent to-[#161d29]/55"
           />
           <div
             aria-hidden="true"
@@ -940,7 +940,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
                       className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
                         isFollowing
                           ? "border border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
-                          : "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] hover:from-blue-500 hover:to-blue-400"
+                          : "bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] hover:bg-blue-500"
                       }`}
                     >
                       {followUpdating ? "Updating..." : isFollowing ? "Following" : "+ Follow"}
@@ -958,7 +958,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
               ) : !isOwnProfile ? (
                 <Link
                   href="/login"
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
                 >
                   Log in to follow
                 </Link>
@@ -1009,7 +1009,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       {showVerifiedBanner && isOwnProfile && (
         <section
           role="status"
-          className="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-blue-400/25 bg-gradient-to-r from-blue-500/15 via-sky-500/10 to-cyan-400/10 p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-5"
+          className="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-blue-400/25 bg-gradient-to-r from-blue-500/15 via-sky-500/10 to-cyan-400/10 p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-5"
         >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-blue-300/30 bg-blue-500/15 text-blue-200">
             <VerifiedBadge className="h-6 w-6" />
@@ -1036,7 +1036,7 @@ export default function ProfileView({ username, ownProfile = false }: ProfileVie
       )}
 
       {blockedProfile ? (
-        <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/65 p-6 text-sm text-slate-300">
+        <p className="mt-6 rounded-2xl border border-white/10 bg-[#161d29]/65 p-6 text-sm text-slate-300">
           You blocked this reader. Unblock them to view their profile content.
         </p>
       ) : (

@@ -97,11 +97,11 @@ export default function MyReports() {
       <h1 className="text-3xl font-bold tracking-tight text-white">My reports</h1>
       <p className="mt-2 text-slate-400">Only you and ReadIt moderators can see the reports you submit.</p>
       {reports.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">You haven’t submitted any reports.</p>
+        <p className="mt-6 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 text-slate-400 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">You haven’t submitted any reports.</p>
       ) : (
         <ul className="mt-6 space-y-4">
           {reports.map((report) => (
-            <li key={report.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+            <li key={report.id} className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-orange-300">

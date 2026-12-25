@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { supabase } from "../supabase";
 import ConfirmDialog from "./ConfirmDialog";
+import StudioChapterPages from "./StudioChapterPages";
 import { bookTextSafetyError } from "../lib/bookSafety";
 import { LEGAL_LINKS } from "../lib/legalLinks";
 import {
@@ -475,7 +476,7 @@ export default function WritingStudio() {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-6xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
           Loading Writing Studio...
         </div>
@@ -486,7 +487,7 @@ export default function WritingStudio() {
   if (!userId) {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 text-slate-100 sm:px-8">
-        <div className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#171b3a]/95 via-[#0b1b32]/95 to-[#091729]/90 p-8 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)]">
+        <div className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#171b3a]/95 via-[#161d29]/95 to-[#131b27]/90 p-8 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 20h9" />
@@ -504,7 +505,7 @@ export default function WritingStudio() {
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
               href="/login?next=/studio"
-              className="inline-flex rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.9)] transition hover:from-orange-500 hover:to-orange-400"
+              className="inline-flex rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.9)] transition hover:bg-orange-500"
             >
               Log in to write
             </Link>
@@ -520,7 +521,7 @@ export default function WritingStudio() {
     );
   }
 
-  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
+  const inputClass = "w-full rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
   const saveMessage = saveState === "saving"
     ? "Saving locally..."
     : saveState === "saved" && savedAt
@@ -531,7 +532,7 @@ export default function WritingStudio() {
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 text-slate-100 sm:px-8">
-      <header className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#1b1b3a]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_32px_90px_-45px_rgba(2,8,23,0.98)] sm:p-8">
+      <header className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#1b1b3a]/95 via-[#161d29]/95 to-[#131b27]/90 p-5 shadow-[0_20px_48px_-34px_rgba(0,0,0,0.85)] sm:p-8">
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-orange-500/15 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-indigo-500/15 blur-3xl" />
         <div className="relative flex flex-wrap items-start justify-between gap-5">
@@ -590,7 +591,7 @@ export default function WritingStudio() {
 
       <form onSubmit={submitBook} className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid gap-6">
-          <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
+          <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Words</p>
@@ -631,7 +632,7 @@ export default function WritingStudio() {
             </div>
           </section>
 
-          <section aria-labelledby="manuscript-heading" className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
+          <section aria-labelledby="manuscript-heading" className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 id="manuscript-heading" className="text-lg font-black tracking-tight text-white">Manuscript</h2>
@@ -701,17 +702,16 @@ export default function WritingStudio() {
                       className={`${inputClass} normal-case tracking-normal`}
                     />
                   </label>
-                  <label className="mt-3 grid gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Chapter text
-                    <textarea
-                      value={chapter.content}
-                      onChange={(event) => updateChapter(chapter.id, { content: event.target.value })}
-                      placeholder="Start writing here..."
-                      rows={14}
-                      disabled={submitting}
-                      className={`${inputClass} min-h-[260px] resize-y font-serif text-base leading-8 normal-case tracking-normal`}
-                    />
-                  </label>
+                  </div>
+                  <StudioChapterPages
+                    chapterId={chapter.id}
+                    chapterNumber={index + 1}
+                    content={chapter.content}
+                    disabled={submitting}
+                    onChange={(content) => updateChapter(chapter.id, { content })}
+                  />
                 </article>
               ))}
             </div>
@@ -729,7 +729,7 @@ export default function WritingStudio() {
         </div>
 
         <aside className="grid content-start gap-6">
-          <section aria-labelledby="studio-details-heading" className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur">
+          <section aria-labelledby="studio-details-heading" className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
             <h2 id="studio-details-heading" className="text-lg font-black tracking-tight text-white">Book details</h2>
             <div className="mt-4 grid gap-4">
               <label className="grid gap-2 text-sm font-semibold text-slate-200">
@@ -819,7 +819,7 @@ export default function WritingStudio() {
                   accept="image/jpeg,image/png,image/webp"
                   disabled={submitting}
                   onChange={(event) => setCoverFile(event.target.files?.[0] ?? null)}
-                  className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 text-xs text-slate-300"
+                  className="w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 text-xs text-slate-300"
                 />
                 <span className="text-xs font-normal leading-5 text-slate-500">
                   JPG, PNG, or WebP up to 3 MB. You can replace it during final review.
@@ -828,7 +828,7 @@ export default function WritingStudio() {
             </div>
           </section>
 
-          <section aria-labelledby="studio-submit-heading" className="rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.12] via-blue-500/[0.08] to-transparent p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)]">
+          <section aria-labelledby="studio-submit-heading" className="rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.12] via-blue-500/[0.08] to-transparent p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
             <h2 id="studio-submit-heading" className="text-lg font-black tracking-tight text-white">Rights &amp; submission</h2>
             <div className="mt-4 grid gap-3">
               <label className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-sm leading-6 text-slate-300">
@@ -838,7 +838,7 @@ export default function WritingStudio() {
                   onChange={(event) => setRightsConfirmed(event.target.checked)}
                   required
                   disabled={submitting}
-                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-orange-500"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-orange-500"
                 />
                 <span>I confirm I created this work or hold the rights to publish it.</span>
               </label>
@@ -849,7 +849,7 @@ export default function WritingStudio() {
                   onChange={(event) => setAgreementAccepted(event.target.checked)}
                   required
                   disabled={submitting}
-                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-orange-500"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-orange-500"
                 />
                 <span>
                   I accept the{" "}
@@ -867,7 +867,7 @@ export default function WritingStudio() {
             <button
               type="submit"
               disabled={submitting || !canUpload}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_40px_-18px_rgba(249,115,22,0.9)] transition hover:from-orange-500 hover:to-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />

@@ -21,8 +21,8 @@ export const STORY_VOICE_DEVICE_PREFIX = "device:";
 export const STORY_VOICE_PRESETS: StoryVoicePreset[] = [
   {
     id: "calm-storyteller",
-    label: "Calm Storyteller",
-    description: "Warm, even pacing that makes long stories easy to follow.",
+    label: "Measured",
+    description: "Steady, even narration at a comfortable reading pace.",
     rate: 0.84,
     pitch: 0.94,
     volume: 1,
@@ -30,8 +30,8 @@ export const STORY_VOICE_PRESETS: StoryVoicePreset[] = [
   },
   {
     id: "bedtime-relax",
-    label: "Bedtime Relax",
-    description: "Slow, gentle narration for winding down at night.",
+    label: "Slow",
+    description: "Slower pace with slightly lower volume.",
     rate: 0.74,
     pitch: 0.9,
     volume: 0.9,
@@ -39,8 +39,8 @@ export const STORY_VOICE_PRESETS: StoryVoicePreset[] = [
   },
   {
     id: "deep-calm",
-    label: "Deep Calm",
-    description: "A lower, steady voice for immersive storytelling.",
+    label: "Low Tone",
+    description: "Lower pitch with a steady delivery.",
     rate: 0.82,
     pitch: 0.78,
     volume: 1,
@@ -48,8 +48,8 @@ export const STORY_VOICE_PRESETS: StoryVoicePreset[] = [
   },
   {
     id: "soft-soothe",
-    label: "Soft & Soothing",
-    description: "Light, close narration with a soft, unhurried feel.",
+    label: "Gentle",
+    description: "Balanced narration with a lighter tone.",
     rate: 0.8,
     pitch: 1.03,
     volume: 0.92,
@@ -57,8 +57,8 @@ export const STORY_VOICE_PRESETS: StoryVoicePreset[] = [
   },
   {
     id: "natural-storyteller",
-    label: "Natural Storyteller",
-    description: "Uses the most natural narrator voice available on your device.",
+    label: "System Default",
+    description: "Uses the closest matching narrator voice on your device.",
     rate: 0.88,
     pitch: 0.95,
     volume: 1,

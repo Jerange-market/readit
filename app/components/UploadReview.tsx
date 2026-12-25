@@ -112,7 +112,7 @@ function scanTone(scanStatus: string) {
   return "border-rose-400/25 bg-rose-500/10 text-rose-200";
 }
 
-const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 transition focus:border-cyan-400/60 focus:outline-none focus:ring-4 focus:ring-cyan-500/10";
+const inputClass = "w-full rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 transition focus:border-cyan-400/60 focus:outline-none focus:ring-4 focus:ring-cyan-500/10";
 
 export default function UploadReview({ uploadId }: { uploadId: string }) {
   const router = useRouter();
@@ -520,7 +520,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-6xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-400" aria-hidden="true" />
           Loading final review...
         </div>
@@ -531,7 +531,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
   if (!review) {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 text-slate-100 sm:px-8">
-        <div className="rounded-3xl border border-rose-400/20 bg-rose-500/[0.06] p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+        <div className="rounded-3xl border border-rose-400/20 bg-rose-500/[0.06] p-8 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <h1 className="text-2xl font-black text-white">Review unavailable</h1>
           <p className="mt-3 text-sm leading-6 text-rose-100/80">{loadError ?? "This upload could not be loaded."}</p>
           <div className="mt-5 flex flex-wrap gap-3">
@@ -572,7 +572,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-8 text-slate-100 sm:px-8">
-      <header className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_32px_90px_-45px_rgba(2,8,23,0.98)] sm:p-8">
+      <header className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#1b2839]/95 via-[#161d29]/95 to-[#131b27]/90 p-5 shadow-[0_20px_48px_-34px_rgba(0,0,0,0.85)] sm:p-8">
         <div aria-hidden="true" className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cyan-400/15 blur-3xl" />
         <div aria-hidden="true" className="absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-blue-600/15 blur-3xl" />
         <div className="relative flex flex-wrap items-start justify-between gap-5">
@@ -678,7 +678,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
       )}
 
       {review.blockers.length > 0 && !published && (
-        <section aria-labelledby="publish-blockers" className="mt-5 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] sm:p-5">
+        <section aria-labelledby="publish-blockers" className="mt-5 rounded-2xl border border-white/10 bg-[#161d29]/75 p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] sm:p-5">
           <h2 id="publish-blockers" className="text-sm font-bold uppercase tracking-[0.14em] text-slate-300">
             Before publishing
           </h2>
@@ -695,7 +695,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid gap-6">
-          <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
+          <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-black tracking-tight text-white">Book details</h2>
               <span className="text-xs font-medium text-slate-500">Saved to your upload, not the public reader until publish.</span>
@@ -732,7 +732,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
+          <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-black tracking-tight text-white">Parsed content</h2>
@@ -853,7 +853,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
               </div>
             )}
 
-            <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#08162b] p-4">
+            <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#101622] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-white">First-page preview</h3>
                 <div className="flex flex-wrap items-center gap-2">
@@ -865,9 +865,9 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
                       disabled={!firstPagePreview}
                       aria-label="Story reading voice"
                       title={getStoryVoiceDescription(storyVoice, availableVoices)}
-                      className="h-9 max-w-[190px] rounded-lg border border-white/10 bg-[#0b1b32] px-2.5 text-xs font-semibold text-slate-200 outline-none transition hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="h-9 max-w-[190px] rounded-lg border border-white/10 bg-[#161d29] px-2.5 text-xs font-semibold text-slate-200 outline-none transition hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <optgroup label="Calm & relaxing story voices">
+                      <optgroup label="Narration presets">
                         {presetVoiceOptions.map((option) => (
                           <option key={option.value} value={option.value}>{option.label}</option>
                         ))}
@@ -918,7 +918,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
         </div>
 
         <aside className="grid content-start gap-6">
-          <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur">
+          <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
             <h2 className="text-lg font-black tracking-tight text-white">Cover</h2>
             <div className="mt-4 aspect-[2/3] overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.9)]">
               {review.upload.cover_preview_url ? (
@@ -936,7 +936,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(event) => setCoverFile(event.target.files?.[0] ?? null)}
-                  className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 text-xs text-slate-300"
+                  className="w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 text-xs text-slate-300"
                 />
                 <button
                   type="button"
@@ -950,11 +950,11 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
             )}
           </section>
 
-          <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)] backdrop-blur">
+          <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
             <h2 className="text-lg font-black tracking-tight text-white">Rights &amp; terms</h2>
             <div className="mt-4 grid gap-3">
               <label className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-sm leading-6 text-slate-300">
-                <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-cyan-500" />
+                <input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-cyan-500" />
                 <span>I confirm I own this work or it is legally in the Public Domain.</span>
               </label>
               <label className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-sm leading-6 text-slate-300">
@@ -965,7 +965,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
                     setTermsAccepted(event.target.checked);
                     setPrivacyAccepted(event.target.checked);
                   }}
-                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-cyan-500"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-cyan-500"
                 />
                 <span>
                   I accept the <Link href={LEGAL_LINKS.terms} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2">Terms</Link>{" "}
@@ -973,7 +973,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
                 </span>
               </label>
               <label className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-sm leading-6 text-slate-300">
-                <input type="checkbox" checked={contentPolicyAccepted} onChange={(event) => setContentPolicyAccepted(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-cyan-500" />
+                <input type="checkbox" checked={contentPolicyAccepted} onChange={(event) => setContentPolicyAccepted(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-cyan-500" />
                 <span>
                   I have read the <Link href={LEGAL_LINKS.contentPolicy} className="font-semibold text-blue-300 underline decoration-blue-300/40 underline-offset-2">Content Policy</Link>{" "}
                   and understand this book will be public.
@@ -989,7 +989,7 @@ export default function UploadReview({ uploadId }: { uploadId: string }) {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.12] via-blue-500/[0.08] to-transparent p-5 shadow-[0_28px_70px_-42px_rgba(2,8,23,0.95)]">
+          <section className="rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-cyan-500/[0.12] via-blue-500/[0.08] to-transparent p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
             {published ? (
               <div>
                 <p className="text-sm font-bold text-emerald-200">This book is already published.</p>

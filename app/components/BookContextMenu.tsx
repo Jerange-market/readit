@@ -206,7 +206,7 @@ export default function BookContextMenu({
       onKeyDown={handleMenuKeyDown}
       onContextMenu={(event) => event.preventDefault()}
       style={{ left: position.left, top: position.top }}
-      className="fixed z-[120] w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#0b1b32]/95 p-1.5 text-slate-100 shadow-[0_28px_70px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+      className="fixed z-[120] w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#161d29]/95 p-1.5 text-slate-100 shadow-[0_28px_70px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
     >
       <div className="border-b border-white/[0.08] px-2.5 pb-2 pt-1.5">
         <p className="truncate text-sm font-bold text-white">{title}</p>

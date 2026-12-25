@@ -191,7 +191,7 @@ export default function ProfileFollowList({ username, type }: FollowListProps) {
         <Link href={`/u/${encodeURIComponent(username)}`} className="text-sm font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
           ← Back to @{owner?.username || username}
         </Link>
-        <section className="mt-5 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-7">
+        <section className="mt-5 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-7">
           <h1 className="text-2xl font-bold text-white">{title}</h1>
           <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-slate-400">
             <span>{profileName}</span>

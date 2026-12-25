@@ -37,7 +37,7 @@ const TONE_STYLES: Record<ToastTone, {
     icon: "M12 8v4.5M12 16h.01",
   },
   info: {
-    box: "border-blue-400/30 bg-[#0b1b32]/95 shadow-[0_24px_70px_-18px_rgba(2,8,23,0.95),0_0_36px_-12px_rgba(96,165,250,0.35)]",
+    box: "border-blue-400/30 bg-[#161d29]/95 shadow-[0_24px_70px_-18px_rgba(2,8,23,0.95),0_0_36px_-12px_rgba(96,165,250,0.35)]",
     iconBox: "bg-blue-400/15 text-blue-300 ring-1 ring-blue-400/25",
     eyebrow: "text-blue-300",
     text: "text-blue-50",

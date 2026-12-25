@@ -16,6 +16,7 @@ import {
   type ReaderTheme,
 } from "../../lib/appPreferences";
 import { normalizeReaderText } from "../../lib/bookFormatting";
+import { paginateFixedBook, type FixedBookPage } from "../../lib/fixedBookLayout";
 import {
   DEFAULT_STORY_VOICE_SELECTION,
   createStoryUtterance,
@@ -208,14 +209,121 @@ function WorkReaderContent() {
   const [speechPlayback, setSpeechPlayback] = useState<SpeechPlayback>("idle");
   const [storyVoice, setStoryVoice] = useState(DEFAULT_STORY_VOICE_SELECTION);
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [readerBox, setReaderBox] = useState<{ width: number; height: number } | null>(null);
+  const [savedProgressPageId, setSavedProgressPageId] = useState<string | null>(null);
   const progressSaveQueue = useRef(Promise.resolve());
+  const progressRestored = useRef(false);
+  const readerSpreadRef = useRef<HTMLDivElement | null>(null);
   const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const pageTurnTimer = useRef<number | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const currentPage = pages[pageIndex];
-  const pageText = useMemo(() => currentPage ? extractText(currentPage.content_html) : "", [currentPage]);
-  const facingPage = pages[pageIndex - 1];
-  const facingPageText = useMemo(() => facingPage ? extractText(facingPage.content_html) : "", [facingPage]);
+
+  const displayPages = useMemo<FixedBookPage[]>(() => {
+    if (!readerMode || chapters.length === 0 || pages.length === 0 || typeof DOMParser === "undefined") {
+      return pages.map((page) => ({
+        chapterId: page.chapter_id,
+        chapterTitle: chapters.find((chapter) => chapter.id === page.chapter_id)?.title ?? "",
+        text: typeof DOMParser === "undefined" ? "" : extractText(page.content_html),
+        continuation: false,
+        sourcePageId: page.id,
+      }));
+    }
+    const chapterMap = new Map<string, { title: string; parts: string[]; sourcePageIds: Array<{ start: number; end: number; id: string }>; offset: number }>();
+    for (const chapter of chapters) {
+      chapterMap.set(chapter.id, { title: chapter.title ?? "", parts: [], sourcePageIds: [], offset: 0 });
+    }
+    for (const page of pages) {
+      const chapter = chapterMap.get(page.chapter_id);
+      if (!chapter) continue;
+      const text = extractText(page.content_html);
+      const start = chapter.offset;
+      chapter.parts.push(text);
+      chapter.sourcePageIds.push({ start, end: start + text.length + 2, id: page.id });
+      chapter.offset = start + text.length + 2;
+    }
+    const fixedChapters = chapters
+      .map((chapter) => {
+        const entry = chapterMap.get(chapter.id);
+        return {
+          id: chapter.id,
+          title: chapter.title ?? "",
+          text: entry?.parts.join("\n\n") ?? "",
+          sourcePageIds: entry?.sourcePageIds ?? [],
+        };
+      });
+    return paginateFixedBook(fixedChapters, {
+      maxWidth: Math.max(160, (readerBox?.width ?? 420) - 8),
+      maxHeight: Math.max(180, (readerBox?.height ?? 420) - 16),
+      lineHeight: 34,
+      paragraphGap: 20,
+      fontSize: [16, 18, 20, 24][fontSize] ?? 16,
+      serif: serifText,
+    });
+  }, [chapters, fontSize, pages, readerBox, readerMode, serifText]);
+
+  useEffect(() => {
+    if (displayPages.length === 0 || pageIndex < displayPages.length) return;
+    const timer = window.setTimeout(() => setPageIndex(displayPages.length - 1), 0);
+    return () => window.clearTimeout(timer);
+  }, [displayPages.length, pageIndex]);
+
+  useEffect(() => {
+    if (!readerMode || !savedProgressPageId || displayPages.length === 0 || progressRestored.current) return;
+    const index = displayPages.findIndex((page) => page.sourcePageId === savedProgressPageId);
+    const timer = window.setTimeout(() => {
+      if (progressRestored.current) return;
+      if (index >= 0) setPageIndex(index);
+      progressRestored.current = true;
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [displayPages, readerMode, savedProgressPageId]);
+
+  useEffect(() => {
+    if (!readerMode || !loaded) return;
+    const element = readerSpreadRef.current;
+    if (!element) return;
+    const updateSize = () => {
+      const articles = element.querySelectorAll("article");
+      const article = articles[articles.length - 1];
+      const twoColumn = window.matchMedia("(min-width: 768px)").matches;
+      const wide = window.matchMedia("(min-width: 1024px)").matches;
+      const horizontalPadding = twoColumn ? (wide ? 96 : 72) : 56;
+      const verticalChrome = wide ? 260 : 220;
+      const width = article ? article.clientWidth : (twoColumn ? element.clientWidth / 2 : element.clientWidth) - horizontalPadding;
+      const height = article ? article.clientHeight : element.clientHeight - verticalChrome;
+      if (width > 0 && height > 0) {
+        const nextWidth = Math.round(width - 8);
+        const nextHeight = Math.round(height - 16);
+        setReaderBox((current) => {
+          if (current && current.width === nextWidth && current.height === nextHeight) return current;
+          if (current && Math.abs(current.height - nextHeight) <= 24) {
+            return { width: nextWidth, height: Math.min(current.height, nextHeight) };
+          }
+          return { width: nextWidth, height: nextHeight };
+        });
+      }
+    };
+    updateSize();
+    const settleTimer = window.setTimeout(updateSize, 120);
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateSize);
+      return () => {
+        window.clearTimeout(settleTimer);
+        window.removeEventListener("resize", updateSize);
+      };
+    }
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(element);
+    return () => {
+      window.clearTimeout(settleTimer);
+      observer.disconnect();
+    };
+  }, [loaded, readerMode, fontSize, serifText]);
+
+  const currentPage = displayPages[pageIndex];
+  const pageText = currentPage?.text ?? "";
+  const facingPage = displayPages[pageIndex - 1];
+  const facingPageText = facingPage?.text ?? "";
   const sortedBookLinks = useMemo(
     () => [...bookLinks].sort((a, b) => a.sort_order - b.sort_order || a.provider.localeCompare(b.provider)),
     [bookLinks],
@@ -293,6 +401,9 @@ function WorkReaderContent() {
     const loadWork = async () => {
       setLoaded(false);
       setPageIndex(0);
+      setSavedProgressPageId(null);
+      progressRestored.current = false;
+      setReaderBox(null);
       setPageTurnDirection(null);
       if (pageTurnTimer.current !== null) window.clearTimeout(pageTurnTimer.current);
       setError("");
@@ -483,8 +594,7 @@ function WorkReaderContent() {
             "Could not load your reading state.",
           );
         }
-        const savedIndex = pageList.findIndex((page) => page.id === progressResult.data?.page_id);
-        if (savedIndex >= 0) setPageIndex(savedIndex);
+        setSavedProgressPageId(progressResult.data?.page_id ?? null);
         setLiked(Boolean(likeResult.data));
 
         const { data: ownReview, error: ownReviewError } = await supabase
@@ -511,22 +621,23 @@ function WorkReaderContent() {
   }, [loadReviews, readerMode, workId]);
 
   useEffect(() => {
-    if (!readerMode || !loaded || !userId || !activeAccount || !work || !currentPage || pages.length === 0) return;
-    const chapter = chapters.find((item) => item.id === currentPage.chapter_id);
+    if (!readerMode || !loaded || !userId || !activeAccount || !work || !currentPage || displayPages.length === 0) return;
+    const chapter = chapters.find((item) => item.id === currentPage.chapterId);
     if (!chapter) return;
+    const sourcePageId = currentPage.sourcePageId ?? pages[0]?.id ?? null;
 
     progressSaveQueue.current = progressSaveQueue.current.then(async () => {
       const { error: saveError } = await supabase.from("reading_progress").upsert({
         user_id: userId,
         work_id: work.id,
         chapter_id: chapter.id,
-        page_id: currentPage.id,
-        percent_complete: ((pageIndex + 1) / pages.length) * 100,
+        page_id: sourcePageId,
+        percent_complete: ((pageIndex + 1) / displayPages.length) * 100,
         last_read_at: new Date().toISOString(),
       }, { onConflict: "user_id,work_id" });
       if (saveError) showErrorToast(saveError.message, "Could not save your reading progress.");
     });
-  }, [activeAccount, chapters, currentPage, loaded, pageIndex, pages.length, readerMode, userId, work]);
+  }, [activeAccount, chapters, currentPage, displayPages.length, loaded, pageIndex, pages, readerMode, userId, work]);
 
   useEffect(() => {
     if (!readerMode || !loaded || !userId || !activeAccount || !work || pages.length === 0) return;
@@ -847,9 +958,9 @@ function WorkReaderContent() {
   };
 
   const turnPage = (direction: PageTurnDirection) => {
-    if (pageTurnDirection || pages.length === 0) return;
+    if (pageTurnDirection || displayPages.length === 0) return;
     const nextIndex = direction === "next"
-      ? Math.min(pages.length - 1, pageIndex + 1)
+      ? Math.min(displayPages.length - 1, pageIndex + 1)
       : Math.max(0, pageIndex - 1);
     if (nextIndex === pageIndex) return;
 
@@ -928,14 +1039,14 @@ function WorkReaderContent() {
     }
   };
 
-  const chapterTitle = chapters.find((chapter) => chapter.id === currentPage?.chapter_id)?.title;
-  const facingChapterTitle = chapters.find((chapter) => chapter.id === facingPage?.chapter_id)?.title;
-  const currentChapterNumber = chapters.findIndex((chapter) => chapter.id === currentPage?.chapter_id) + 1;
+  const chapterTitle = currentPage?.chapterTitle;
+  const facingChapterTitle = facingPage?.chapterTitle;
+  const currentChapterNumber = chapters.findIndex((chapter) => chapter.id === currentPage?.chapterId) + 1;
   const bodyFontClass = serifText ? "font-serif" : "font-sans";
   const readerThemeClasses = readerTheme === "night" ? {
     spread: "bg-[#0a192c]",
-    leftPage: "bg-gradient-to-r from-[#0d2139] via-[#0b1c32] to-[#09172a]",
-    rightPage: "bg-gradient-to-l from-[#0d2139] via-[#0b1c32] to-[#09172a]",
+    leftPage: "bg-gradient-to-r from-[#0d2139] via-[#161f2e] to-[#09172a]",
+    rightPage: "bg-gradient-to-l from-[#0d2139] via-[#161f2e] to-[#09172a]",
     border: "border-white/10",
     divider: "border-white/10",
     heading: "text-white",
@@ -985,14 +1096,14 @@ function WorkReaderContent() {
   if (!work) {
     return (
       <main className="mx-auto min-h-screen max-w-4xl p-8 text-slate-100">
-        <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 text-center shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+        <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-8 text-center shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <h1 className="text-2xl font-black tracking-tight text-white">Book unavailable</h1>
           <p role="status" className="mt-3 text-sm leading-6 text-slate-400">
             {error || "This book could not be loaded right now."}
           </p>
           <Link
             href="/"
-            className="mt-6 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+            className="mt-6 inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
           >
             Back to home
           </Link>
@@ -1013,7 +1124,7 @@ function WorkReaderContent() {
             <Link href={`/works/${work.id}`} className="text-sm font-semibold text-blue-300 transition hover:text-blue-200">
               ← Book details
             </Link>
-            <div className="mt-10 rounded-[2rem] border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_36px_90px_-40px_rgba(0,0,0,0.95)] backdrop-blur">
+            <div className="mt-10 rounded-[2rem] border border-white/10 bg-[#161d29]/80 p-8 text-center shadow-[0_36px_90px_-40px_rgba(0,0,0,0.95)] backdrop-blur">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
@@ -1027,7 +1138,7 @@ function WorkReaderContent() {
               </p>
               <Link
                 href={`/works/${work.id}`}
-                className="mt-6 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                className="mt-6 inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
               >
                 Back to book details
               </Link>
@@ -1081,7 +1192,7 @@ function WorkReaderContent() {
               <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-blue-300">Preview</p>
               <p className="truncate text-sm font-semibold text-white">
                 {work.title}
-                <span className="font-normal text-slate-400"> · Page {pageIndex + 1} of {pages.length}</span>
+                <span className="font-normal text-slate-400"> · Page {pageIndex + 1} of {displayPages.length}</span>
               </p>
             </div>
 
@@ -1133,7 +1244,7 @@ function WorkReaderContent() {
                       title={storyVoiceDescription}
                       className="h-9 max-w-[150px] rounded-lg border border-white/10 bg-white/[0.04] px-2 text-xs font-semibold text-slate-200 outline-none transition hover:bg-white/[0.09] focus-visible:ring-2 focus-visible:ring-blue-400"
                     >
-                      <optgroup label="Calm & relaxing story voices">
+                      <optgroup label="Narration presets">
                         {storyVoicePresetOptions.map((option) => (
                           <option key={option.value} value={option.value}>{option.label}</option>
                         ))}
@@ -1153,7 +1264,7 @@ function WorkReaderContent() {
                     aria-label={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
                     aria-pressed={speechPlayback === "playing"}
                     title={speechPlayback === "playing" ? "Pause narration" : speechPlayback === "paused" ? "Resume narration" : "Play narration"}
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 text-xs font-bold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.95)] transition hover:from-blue-500 hover:to-blue-400"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-2.5 text-xs font-bold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.95)] transition hover:bg-blue-500"
                   >
                     {speechPlayback === "playing" ? (
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
@@ -1260,15 +1371,18 @@ function WorkReaderContent() {
             tabIndex={0}
             className="relative min-w-0 flex-1 rounded-[2rem] outline-none [perspective:1800px] focus-visible:ring-2 focus-visible:ring-blue-400/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#050d19]"
           >
-            <div className="relative overflow-hidden rounded-[1.9rem] border border-white/10 bg-gradient-to-b from-[#0e2340] via-[#0a1a30] to-[#071426] p-2 shadow-[0_44px_110px_-38px_rgba(0,0,0,0.98)] [animation:readit-book-open_760ms_ease-out] sm:p-3">
+            <div className="relative overflow-hidden rounded-[1.9rem] border border-white/10 bg-gradient-to-b from-[#0e2340] via-[#0a1a30] to-[#111927] p-2 shadow-[0_44px_110px_-38px_rgba(0,0,0,0.98)] [animation:readit-book-open_760ms_ease-out] sm:p-3">
               <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1 h-px bg-gradient-to-r from-transparent via-blue-300/40 to-transparent" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-8 left-1 w-1 rounded-full bg-gradient-to-b from-transparent via-blue-400/25 to-transparent" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-8 right-1 w-1 rounded-full bg-gradient-to-b from-transparent via-cyan-300/20 to-transparent" />
 
-              <div className={`relative grid min-h-[68vh] overflow-hidden rounded-[1.25rem] border ${readerThemeClasses.border} ${readerThemeClasses.spread} md:grid-cols-2`}>
+              <div
+                ref={readerSpreadRef}
+                className={`relative grid h-[min(74vh,760px)] min-h-[500px] overflow-hidden rounded-[1.25rem] border ${readerThemeClasses.border} ${readerThemeClasses.spread} md:grid-cols-2`}
+              >
                 <div
                   key={`left-${pageIndex}`}
-                  className={`relative hidden min-w-0 flex-col overflow-hidden px-8 py-9 md:flex lg:px-11 lg:py-11 ${
+                  className={`relative hidden min-h-0 min-w-0 flex-col overflow-hidden px-8 py-9 md:flex lg:px-11 lg:py-11 ${
                     pageTurnDirection === "previous"
                       ? "reader-page-open-previous"
                       : pageTurnDirection === "next"
@@ -1287,7 +1401,7 @@ function WorkReaderContent() {
                   </div>
 
                   {facingPage ? (
-                    <article className={`mt-6 flex-1 space-y-4 leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}>
+                    <article className={`mt-6 min-h-0 flex-1 space-y-4 overflow-hidden leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}>
                       {facingPageText
                         ? renderReaderParagraphs(facingPageText)
                         : <p>This page has no readable text.</p>}
@@ -1323,7 +1437,7 @@ function WorkReaderContent() {
 
                 <div
                   key={`right-${pageIndex}`}
-                  className={`relative flex min-w-0 flex-col overflow-hidden px-6 py-8 sm:px-9 sm:py-10 lg:px-11 lg:py-11 ${
+                  className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden px-6 py-8 sm:px-9 sm:py-10 lg:px-11 lg:py-11 ${
                     pageTurnDirection === "next"
                       ? "reader-page-open-next"
                       : pageTurnDirection === "previous"
@@ -1337,6 +1451,7 @@ function WorkReaderContent() {
                   <div className={`flex items-start justify-between gap-3 border-b pb-3 ${readerThemeClasses.divider}`}>
                     <h1 className={`font-serif text-sm font-bold ${readerThemeClasses.heading}`}>
                       {chapterTitle || `Chapter ${currentChapterNumber}`}
+                      {currentPage?.continuation && <span className={`ml-2 text-[10px] font-normal uppercase tracking-[0.14em] ${readerThemeClasses.muted}`}>continued</span>}
                     </h1>
                     <span className={`max-w-[45%] truncate text-right text-xs ${readerThemeClasses.muted}`}>{work.title}</span>
                   </div>
@@ -1349,7 +1464,7 @@ function WorkReaderContent() {
                   )}
 
                   <article
-                    className={`relative z-[1] mt-5 flex-1 space-y-4 leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}
+                    className={`relative z-[1] mt-5 min-h-0 flex-1 space-y-4 overflow-hidden leading-8 ${fontSizes[fontSize]} ${bodyFontClass} ${readerThemeClasses.article}`}
                   >
                     {pageText
                       ? renderReaderParagraphs(pageText)
@@ -1383,12 +1498,12 @@ function WorkReaderContent() {
 
                 <div className="order-first w-full text-center sm:order-none sm:w-auto">
                   <p aria-live="polite" className="text-xs font-semibold text-slate-300">
-                    Page {pageIndex + 1} of {pages.length}
+                    Page {pageIndex + 1} of {displayPages.length}
                   </p>
                   <div className="mx-auto mt-1.5 h-1 w-40 overflow-hidden rounded-full bg-white/10">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500"
-                      style={{ width: `${((pageIndex + 1) / pages.length) * 100}%` }}
+                      style={{ width: `${displayPages.length > 0 ? ((pageIndex + 1) / displayPages.length) * 100 : 0}%` }}
                     />
                   </div>
                 </div>
@@ -1396,7 +1511,7 @@ function WorkReaderContent() {
                 <button
                   type="button"
                   onClick={() => turnPage("next")}
-                  disabled={pageIndex === pages.length - 1 || pageTurnDirection !== null}
+                  disabled={pageIndex === displayPages.length - 1 || pageTurnDirection !== null}
                   className="inline-flex min-w-24 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   Next
@@ -1409,7 +1524,7 @@ function WorkReaderContent() {
           <button
             type="button"
             onClick={() => turnPage("next")}
-            disabled={pageIndex === pages.length - 1 || pageTurnDirection !== null}
+            disabled={pageIndex === displayPages.length - 1 || pageTurnDirection !== null}
             aria-label="Next page"
             className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-2xl text-slate-300 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.9)] transition hover:bg-white/[0.09] hover:text-white disabled:cursor-not-allowed disabled:opacity-25 sm:flex"
           >
@@ -1424,7 +1539,7 @@ function WorkReaderContent() {
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 text-slate-100 sm:px-8 sm:py-8">
       <Link href="/search" className="text-sm font-medium text-blue-300 transition hover:text-blue-200 hover:underline">← Back to books</Link>
 
-      <section className="mt-5 grid gap-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
+      <section className="mt-5 grid gap-8 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-8 md:grid-cols-[minmax(240px,0.8fr)_1.2fr] md:gap-10">
         <div>
           <div className="relative mx-auto aspect-[2/3] w-full max-w-sm overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 shadow-lg shadow-slate-950/40 ring-1 ring-white/10">
             {work.cover_url ? (
@@ -1537,7 +1652,7 @@ function WorkReaderContent() {
               href={`/works/${work.id}/read`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-6 py-3 text-center font-semibold text-white shadow-[0_18px_40px_-20px_rgba(37,99,235,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+              className="mt-6 inline-flex min-h-12 items-center justify-center rounded-xl bg-blue-600 px-6 py-3 text-center font-semibold text-white shadow-[0_18px_40px_-20px_rgba(37,99,235,0.9)] transition hover:bg-blue-500"
             >
               Read book
             </Link>
@@ -1702,7 +1817,7 @@ function WorkReaderContent() {
         </div>
       </section>
 
-      <section id="catalog-links" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
+      <section id="catalog-links" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
         <div>
           <h2 className="text-xl font-bold text-slate-100">Editions and trusted links</h2>
           <p className="mt-1 text-sm text-slate-400">ReadIt links to external providers; it does not host books from these destinations.</p>
@@ -1852,7 +1967,7 @@ function WorkReaderContent() {
                     const selectedType = bookLinkTypes.find((option) => option.value === event.target.value);
                     if (selectedType) setLinkType(selectedType.value);
                   }}
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-white focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                 >
                   {bookLinkTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
@@ -1864,7 +1979,7 @@ function WorkReaderContent() {
                   onChange={(event) => setLinkProvider(event.target.value)}
                   maxLength={80}
                   required
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                   placeholder="Library or provider name"
                 />
               </label>
@@ -1876,7 +1991,7 @@ function WorkReaderContent() {
                   onChange={(event) => setLinkUrl(event.target.value)}
                   maxLength={1000}
                   required
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                   placeholder="https://"
                 />
               </label>
@@ -1886,7 +2001,7 @@ function WorkReaderContent() {
                   value={linkLabel}
                   onChange={(event) => setLinkLabel(event.target.value)}
                   maxLength={200}
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                   placeholder="For example, Read the publisher's preview"
                 />
               </label>
@@ -1894,7 +2009,7 @@ function WorkReaderContent() {
                 <button
                   type="submit"
                   disabled={savingLink}
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 font-semibold text-white transition hover:from-blue-500 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {savingLink ? "Saving..." : editingLinkId ? "Save link" : "Add link"}
                 </button>
@@ -1909,7 +2024,7 @@ function WorkReaderContent() {
         )}
       </section>
 
-      <section id="reviews" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-100 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur">
+      <section id="reviews" className="mt-8 scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-slate-100">Reader feedback</h2>
@@ -1926,19 +2041,19 @@ function WorkReaderContent() {
             <label className="grid max-w-xs gap-1.5 text-sm font-semibold text-slate-200">
               Your rating
               <select value={rating} onChange={(event) => setRating(Number(event.target.value))}
-                className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15">
+                className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15">
                 {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} star{value === 1 ? "" : "s"}</option>)}
               </select>
             </label>
             <label className="grid gap-1.5 text-sm font-semibold text-slate-200">
               Review (optional)
               <textarea value={reviewBody} onChange={(event) => setReviewBody(event.target.value)} maxLength={5000} rows={4}
-                className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm font-normal text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15" placeholder="Share your thoughts about this book" />
+                className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm font-normal text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15" placeholder="Share your thoughts about this book" />
               <span className="text-xs font-normal text-slate-500">{reviewBody.length}/5,000</span>
             </label>
             <div className="flex gap-3">
               <button onClick={saveReview} disabled={savingReview}
-                className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-2.5 font-semibold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.9)] transition hover:from-blue-500 hover:to-blue-400 disabled:cursor-not-allowed disabled:opacity-50">
+                className="rounded-xl bg-blue-600 px-5 py-2.5 font-semibold text-white shadow-[0_14px_30px_-16px_rgba(37,99,235,0.9)] transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
                 {savingReview ? "Saving..." : "Save rating"}
               </button>
               {reviews.some((review) => review.user_id === userId) && (

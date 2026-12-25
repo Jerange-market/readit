@@ -164,7 +164,7 @@ export default function AuthorDashboard() {
     return (
       <main className="mx-auto min-h-screen max-w-7xl px-4 py-10 text-slate-100 sm:px-6">
         <p className="mb-4 text-xs font-bold uppercase tracking-[0.18em] text-orange-300">Creator space</p>
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
           Loading your author dashboard...
         </div>
@@ -175,7 +175,7 @@ export default function AuthorDashboard() {
   if (!userId) {
     return (
       <main className="grid min-h-[75vh] place-items-center px-4 py-12 text-slate-100">
-        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#161d29]/80 p-8 text-center shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
             <MetricIcon name="book" />
           </span>
@@ -183,7 +183,7 @@ export default function AuthorDashboard() {
           <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your published books, ratings, likes, and followers.</p>
           <Link
             href="/login"
-            className="mt-6 inline-flex rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_18px_40px_-18px_rgba(249,115,22,0.9)] transition hover:bg-orange-500"
+            className="mt-6 inline-flex rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500"
           >
             Log in
           </Link>
@@ -195,7 +195,7 @@ export default function AuthorDashboard() {
   if (!profile) {
     return (
       <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-6">
-        <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 text-center shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+        <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-8 text-center shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <h1 className="text-2xl font-black tracking-tight text-white">Author dashboard unavailable</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">We could not load your dashboard right now. Please try again.</p>
         </section>
@@ -290,7 +290,7 @@ export default function AuthorDashboard() {
   return (
     <main className="min-h-screen px-4 py-7 text-slate-100 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-7xl">
-        <header className="relative mb-7 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] sm:p-7">
+        <header className="relative mb-7 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1b2839]/95 via-[#161d29]/95 to-[#131b27]/90 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] sm:p-7">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-orange-500/15 blur-3xl"
@@ -322,7 +322,7 @@ export default function AuthorDashboard() {
           {metrics.map((metric) => (
             <article
               key={metric.label}
-              className="group rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#0d2140]/85"
+              className="group rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur transition hover:-translate-y-0.5 hover:border-white/20 hover:bg-[#0d2140]/85"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -340,7 +340,7 @@ export default function AuthorDashboard() {
 
         <section
           aria-labelledby="uploaded-books-heading"
-          className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-7"
+          className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-7"
         >
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -361,14 +361,14 @@ export default function AuthorDashboard() {
                   <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
                 </svg>
               </span>
-              <h3 className="mt-4 text-lg font-bold text-white">Your first book starts here</h3>
+              <h3 className="mt-4 text-lg font-bold text-white">No published works yet</h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
                 Once a book is published, its reader ratings and likes will appear on this dashboard.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                 <Link
                   href="/upload"
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500"
+                  className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500"
                 >
                   Upload a book
                 </Link>
@@ -383,7 +383,7 @@ export default function AuthorDashboard() {
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {books.map((book) => (
-                <li key={book.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b1b32]/60 transition hover:border-white/20">
+                <li key={book.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#161d29]/60 transition hover:border-white/20">
                   <Link href={`/works/${book.id}`} className="group flex gap-4 p-4 transition hover:bg-white/[0.03]">
                     <div className="relative h-32 w-24 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 ring-1 ring-white/10">
                       {book.cover_url ? (
@@ -414,7 +414,7 @@ export default function AuthorDashboard() {
                           maxLength={200}
                           value={editTitle}
                           onChange={(event) => setEditTitle(event.target.value)}
-                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                          className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
                         />
                       </label>
                       <label className="grid gap-1.5 text-sm font-medium text-slate-200">
@@ -423,7 +423,7 @@ export default function AuthorDashboard() {
                           maxLength={120}
                           value={editAuthor}
                           onChange={(event) => setEditAuthor(event.target.value)}
-                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                          className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
                         />
                       </label>
                       <label className="grid gap-1.5 text-sm font-medium text-slate-200">
@@ -433,7 +433,7 @@ export default function AuthorDashboard() {
                           rows={3}
                           value={editDescription}
                           onChange={(event) => setEditDescription(event.target.value)}
-                          className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
+                          className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15"
                         />
                       </label>
                       <div className="flex flex-wrap gap-2">

@@ -225,7 +225,7 @@ function externalPopularityScore(book: ExternalBook) {
 
 function BookCover({ book }: { book: CatalogBook }) {
   return (
-    <div className={`relative aspect-[2/3] overflow-hidden rounded-lg ${darkCoverPalette(book.title)} shadow-[0_18px_35px_-20px_rgba(2,8,23,0.9)] ring-1 ring-white/10`}>
+    <div className={`relative aspect-[2/3] overflow-hidden rounded-lg ${darkCoverPalette(book.title)} shadow-[0_14px_30px_-22px_rgba(0,0,0,0.75)] ring-1 ring-white/10`}>
       {book.cover_url ? (
         <Image src={book.cover_url} alt={`Cover of ${book.title}`} fill unoptimized className="object-cover" />
       ) : (
@@ -246,7 +246,7 @@ function BookCover({ book }: { book: CatalogBook }) {
 function ExternalBookCover({ book }: { book: ExternalBook }) {
   const authorText = book.authors.map((author) => author.name).join(", ");
   return (
-    <div className={`relative aspect-[2/3] overflow-hidden rounded-lg ${darkCoverPalette(book.title)} shadow-[0_18px_35px_-20px_rgba(2,8,23,0.9)] ring-1 ring-white/10`}>
+    <div className={`relative aspect-[2/3] overflow-hidden rounded-lg ${darkCoverPalette(book.title)} shadow-[0_14px_30px_-22px_rgba(0,0,0,0.75)] ring-1 ring-white/10`}>
       <div className="absolute inset-0 flex flex-col justify-between p-2.5 text-white/90">
         <span className="text-[8px] font-semibold uppercase tracking-[0.18em] text-blue-100/75">Global catalog</span>
         <div>
@@ -894,7 +894,7 @@ export default function SearchPage() {
                   onClick={() => void changeTab(value)}
                   className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                     tab === value
-                      ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)]"
+                      ? "bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)]"
                       : "text-slate-300 hover:bg-white/[0.07] hover:text-white"
                   }`}
                 >
@@ -907,7 +907,7 @@ export default function SearchPage() {
             <label htmlFor="catalog-search" className="sr-only">
               Search {tab}
             </label>
-            <div className="flex items-center rounded-xl border border-blue-400/40 bg-[#08162b] shadow-[0_18px_40px_-30px_rgba(2,8,23,0.9)] transition focus-within:border-blue-400/80 focus-within:ring-4 focus-within:ring-blue-500/15">
+            <div className="flex items-center rounded-xl border border-blue-400/40 bg-[#101622] shadow-[0_18px_40px_-30px_rgba(2,8,23,0.9)] transition focus-within:border-blue-400/80 focus-within:ring-4 focus-within:ring-blue-500/15">
               <input
                 id="catalog-search"
                 value={query}
@@ -931,7 +931,7 @@ export default function SearchPage() {
                 type="submit"
                 aria-label="Search"
                 disabled={loading || externalLoading}
-                className="mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400 disabled:opacity-50"
+                className="mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500 disabled:opacity-50"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
                   <circle cx="10.8" cy="10.8" r="6.8" />
@@ -957,7 +957,7 @@ export default function SearchPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-400">
                     Sort by
-                    <select value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)} className="rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15">
+                    <select value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)} className="rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm text-white focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15">
                       <option value="relevance">Relevance</option>
                       <option value="newest">Newest</option>
                       <option value="popular">Most popular</option>
@@ -1023,7 +1023,7 @@ export default function SearchPage() {
               </div>
 
               {loading ? (
-                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-6 text-center text-sm text-slate-400 backdrop-blur">
+                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#161d29]/60 p-6 text-center text-sm text-slate-400 backdrop-blur">
                   <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
                   <span>Loading books...</span>
                 </p>
@@ -1056,7 +1056,7 @@ export default function SearchPage() {
                         ? "border-orange-400/40 bg-orange-500 text-white"
                         : "border-blue-400/40 bg-blue-500 text-white";
                     return (
-                      <li key={book.id} className="group flex gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-3 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-0.5 hover:border-blue-400/40">
+                      <li key={book.id} className="group flex gap-3 rounded-2xl border border-white/10 bg-[#161d29]/75 p-3 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur transition hover:-translate-y-0.5 hover:border-blue-400/40">
                         <div className="relative w-[30%] min-w-[82px] max-w-[108px] shrink-0 self-start">
                           <Link href={`/works/${book.id}`} aria-label={`View ${book.title}`} className="block">
                             <BookCover book={book} />
@@ -1107,7 +1107,7 @@ export default function SearchPage() {
                           </div>
                           <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
                             <Link href={`/works/${book.id}`}
-                              className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
+                              className="inline-flex min-w-0 flex-1 items-center justify-center rounded-lg bg-blue-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500">
                               Read Preview
                             </Link>
                             {userId ? (
@@ -1124,7 +1124,7 @@ export default function SearchPage() {
                                   type="button"
                                   onClick={() => void addLocalBookToLibrary(book)}
                                   disabled={savingWorkId === book.id}
-                                  className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-orange-600 to-orange-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(249,115,22,0.8)] transition hover:from-orange-500 hover:to-orange-400 disabled:opacity-50"
+                                  className="inline-flex items-center justify-center rounded-lg bg-orange-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 disabled:opacity-50"
                                 >
                                   {savingWorkId === book.id ? "Adding..." : "Add to Library"}
                                 </button>
@@ -1132,7 +1132,7 @@ export default function SearchPage() {
                             ) : (
                               <Link
                                 href={`/login?next=${encodeURIComponent("/search")}`}
-                                className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-orange-600 to-orange-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(249,115,22,0.8)] transition hover:from-orange-500 hover:to-orange-400"
+                                className="inline-flex items-center justify-center rounded-lg bg-orange-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500"
                               >
                                 Add to Library
                               </Link>
@@ -1162,7 +1162,7 @@ export default function SearchPage() {
                   </div>
 
                   {externalLoading ? (
-                    <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
+                    <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#161d29]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
                       <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
                       <span>Searching Open Library and Google Books...</span>
                     </p>
@@ -1204,7 +1204,7 @@ export default function SearchPage() {
                         const key = externalBookKey(book);
                         const authorText = book.authors.map((author) => author.name).join(", ");
                         return (
-                          <li key={key} className="group flex gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-3 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:-translate-y-0.5 hover:border-blue-400/40">
+                          <li key={key} className="group flex gap-3 rounded-2xl border border-white/10 bg-[#161d29]/75 p-3 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur transition hover:-translate-y-0.5 hover:border-blue-400/40">
                             <div className="relative w-[30%] min-w-[82px] max-w-[104px] shrink-0 self-start">
                               <ExternalBookCover book={book} />
                             </div>
@@ -1243,19 +1243,19 @@ export default function SearchPage() {
                               )}
                               <div className="mt-auto flex flex-wrap gap-2 pt-3">
                                 {book.in_readit && book.work_id ? (
-                                  <Link href={`/works/${book.work_id}`} className="rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
+                                  <Link href={`/works/${book.work_id}`} className="rounded-lg bg-blue-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500">
                                     View in ReadIt
                                   </Link>
                                 ) : userId ? (
                                   <button
                                     type="button"
                                     onClick={() => setPendingImport(book)}
-                                    className="rounded-lg bg-gradient-to-r from-orange-600 to-orange-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(249,115,22,0.8)] transition hover:from-orange-500 hover:to-orange-400 disabled:opacity-50"
+                                    className="rounded-lg bg-orange-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 disabled:opacity-50"
                                   >
                                     Add to ReadIt
                                   </button>
                                 ) : (
-                                  <Link href={`/login?next=${encodeURIComponent("/search")}`} className="rounded-lg bg-gradient-to-r from-orange-600 to-orange-500 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_14px_34px_-14px_rgba(249,115,22,0.8)] transition hover:from-orange-500 hover:to-orange-400">
+                                  <Link href={`/login?next=${encodeURIComponent("/search")}`} className="rounded-lg bg-orange-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500">
                                     Sign in to add
                                   </Link>
                                 )}
@@ -1300,7 +1300,7 @@ export default function SearchPage() {
                   <span>Enter a username or display name above to find a public profile.</span>
                 </p>
               ) : loading ? (
-                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
+                <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#161d29]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
                   <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
                   <span>Searching public profiles...</span>
                 </p>
@@ -1319,7 +1319,7 @@ export default function SearchPage() {
                   {accounts.map((account) => {
                     const name = account.display_name?.trim() || account.username;
                     return (
-                      <li key={account.user_id} className="flex flex-col rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:border-blue-400/30">
+                      <li key={account.user_id} className="flex flex-col rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur transition hover:border-blue-400/30">
                         <div className="flex items-center gap-3">
                           <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 font-bold text-white ring-1 ring-white/10">
                             <span>{name.charAt(0).toUpperCase() || "?"}</span>
@@ -1348,7 +1348,7 @@ export default function SearchPage() {
                         {account.bio && <p className="mt-3 line-clamp-2 text-sm text-slate-300">{account.bio}</p>}
                         <Link
                           href={`/u/${encodeURIComponent(account.username)}`}
-                          className="mt-4 rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-2 text-center text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                          className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-center text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
                         >
                           View profile and follow
                         </Link>
@@ -1371,7 +1371,7 @@ export default function SearchPage() {
                 </div>
 
                 {externalLoading ? (
-                  <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0b1b32]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
+                  <p role="status" className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#161d29]/60 p-8 text-center text-sm text-slate-400 backdrop-blur">
                     <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/25 border-t-blue-400" />
                     <span>Searching Open Library and Google Books...</span>
                   </p>
@@ -1398,7 +1398,7 @@ export default function SearchPage() {
                 ) : (
                   <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {externalAuthors.map((author) => (
-                      <li key={`${author.source}:${author.external_id ?? author.name}`} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur transition hover:border-blue-400/30">
+                      <li key={`${author.source}:${author.external_id ?? author.name}`} className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur transition hover:border-blue-400/30">
                         <div className="flex items-center gap-3">
                           <ExternalAuthorAvatar author={author} />
                           <div className="min-w-0">
@@ -1419,7 +1419,7 @@ export default function SearchPage() {
                         </p>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Link href={externalAuthorPath(author)}
-                            className="rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-2 text-xs font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
+                            className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500">
                             View author profile
                           </Link>
                           <button type="button" onClick={() => showBooks(author.name)}
@@ -1460,7 +1460,7 @@ export default function SearchPage() {
               onClick={() => { if (!publishing) setPendingImport(null); }}
               className="absolute inset-0 h-full w-full cursor-default"
             />
-            <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/15 bg-[#0b1b32] p-5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] sm:p-6">
+            <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/15 bg-[#161d29] p-5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-300">Confirm book</p>
@@ -1515,7 +1515,7 @@ export default function SearchPage() {
                   type="button"
                   onClick={() => void importBook(pendingImport)}
                   disabled={publishing}
-                  className="rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_16px_36px_-16px_rgba(249,115,22,0.9)] transition hover:from-orange-500 hover:to-orange-400 disabled:opacity-50"
+                  className="rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 disabled:opacity-50"
                 >
                   {publishing ? "Adding..." : "Add to ReadIt"}
                 </button>

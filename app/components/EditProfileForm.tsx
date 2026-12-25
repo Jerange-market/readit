@@ -378,7 +378,7 @@ export default function EditProfileForm() {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
           Loading profile settings...
         </div>
@@ -389,7 +389,7 @@ export default function EditProfileForm() {
   if (!profile) {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-8 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)]">
+        <div className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-8 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)]">
           <h1 className="text-xl font-bold text-white">Profile unavailable</h1>
           <p className="mt-2 text-sm leading-6 text-slate-400">Sign in again or reload the page to edit your profile.</p>
           <Link href="/login" className="mt-4 inline-block font-semibold text-blue-300 transition hover:text-blue-200 hover:underline">
@@ -401,7 +401,7 @@ export default function EditProfileForm() {
   }
 
   const profileName = displayName.trim() || username || "Reader";
-  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60";
+  const inputClass = "w-full rounded-xl border border-white/10 bg-[#101622] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60";
   const usernameCooldown = getCooldownRemaining(profile.username_changed_at, USERNAME_COOLDOWN_MS);
   const displayNameCooldown = getCooldownRemaining(profile.display_name_changed_at, DISPLAY_NAME_COOLDOWN_MS);
   const usernameCooldownMessage = usernameCooldown
@@ -430,7 +430,7 @@ export default function EditProfileForm() {
         </span>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-5 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#161d29]/80 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-orange-500/10 blur-3xl"
@@ -511,7 +511,7 @@ export default function EditProfileForm() {
                   accept="image/jpeg,image/png,image/webp"
                   onChange={uploadPicture}
                   disabled={uploading}
-                  className="w-full max-w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 text-sm font-normal text-slate-300 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:opacity-60"
+                  className="w-full max-w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 text-sm font-normal text-slate-300 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:opacity-60"
                 />
                 <span className="text-xs font-normal text-slate-500">JPG, PNG, or WebP; maximum 5 MB.</span>
               </label>
@@ -579,7 +579,7 @@ export default function EditProfileForm() {
                 type="checkbox"
                 checked={isPrivate}
                 onChange={(event) => setIsPrivate(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-blue-500"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-blue-500"
               />
               <span>Make my profile private</span>
             </label>
@@ -594,7 +594,7 @@ export default function EditProfileForm() {
               <button
                 type="submit"
                 disabled={saving || uploading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? "Saving..." : "Save changes"}
               </button>

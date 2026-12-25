@@ -40,6 +40,14 @@ export function friendlyAuthError(message: string) {
   if (normalized.includes("invalid login credentials")) {
     return "The email or password is incorrect.";
   }
+  if (
+    normalized.includes("error sending recovery email")
+    || normalized.includes("error sending email")
+    || normalized.includes("over_email_send_rate_limit")
+    || normalized.includes("email rate limit exceeded")
+  ) {
+    return "Password reset email is temporarily unavailable. Create a new account instead, or ask the site owner to configure custom email delivery.";
+  }
   if (normalized.includes("rate limit") || normalized.includes("too many requests")) {
     return "Supabase is rate-limiting signup emails. Stop retrying and wait about an hour. For reliable testing, configure custom SMTP in Supabase Auth settings.";
   }

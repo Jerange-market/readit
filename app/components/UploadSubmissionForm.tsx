@@ -450,7 +450,7 @@ export default function UploadSubmissionForm() {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-orange-400/30 border-t-orange-400" aria-hidden="true" />
           Loading uploads...
         </div>
@@ -461,7 +461,7 @@ export default function UploadSubmissionForm() {
   if (!userId) {
     return (
       <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 text-slate-100 sm:px-8">
-        <div className="rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
+        <div className="rounded-3xl border border-white/10 bg-[#161d29]/80 p-8 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 text-orange-300">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
@@ -471,7 +471,7 @@ export default function UploadSubmissionForm() {
           <p className="mt-3 text-slate-400">Log in to upload and publish your work.</p>
           <Link
             href="/login"
-            className="mt-5 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+            className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
           >
             Log in
           </Link>
@@ -480,8 +480,8 @@ export default function UploadSubmissionForm() {
     );
   }
 
-  const inputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
-  const fileInputClass = "w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-3 text-sm text-slate-300 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
+  const inputClass = "w-full rounded-xl border border-white/10 bg-[#101622] px-4 py-3 text-sm font-normal text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
+  const fileInputClass = "w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-3 text-sm text-slate-300 transition focus:border-orange-400/60 focus:outline-none focus:ring-4 focus:ring-orange-500/15";
   const reformatCandidates = uploads.filter((upload) => isPublishedUploadStatus(upload.status) && upload.resulting_work_id);
 
   return (
@@ -502,7 +502,7 @@ export default function UploadSubmissionForm() {
         </Link>
       </div>
 
-      <header className="relative mb-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-5 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] sm:p-7">
+      <header className="relative mb-6 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1b2839]/95 via-[#161d29]/95 to-[#131b27]/90 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] sm:p-7">
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-orange-500/15 blur-3xl" />
         <div className="relative">
           <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-orange-300">
@@ -541,7 +541,7 @@ export default function UploadSubmissionForm() {
 
       <form
         onSubmit={submitUpload}
-        className="grid gap-6 rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-5 text-slate-100 shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur sm:p-7"
+        className="grid gap-6 rounded-3xl border border-white/10 bg-[#161d29]/80 p-5 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-7"
       >
         <fieldset className="grid gap-4 sm:grid-cols-2">
           <legend className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-[0.14em] text-slate-300">
@@ -631,7 +631,7 @@ export default function UploadSubmissionForm() {
               checked={rightsConfirmed}
               onChange={(event) => setRightsConfirmed(event.target.checked)}
               required
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-orange-500"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-orange-500"
             />
             <span>I confirm I created this work or hold the rights to publish it.</span>
           </label>
@@ -641,7 +641,7 @@ export default function UploadSubmissionForm() {
               checked={agreementAccepted}
               onChange={(event) => setAgreementAccepted(event.target.checked)}
               required
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#08162b] accent-orange-500"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#101622] accent-orange-500"
             />
             <span>
               I accept the{" "}
@@ -657,7 +657,7 @@ export default function UploadSubmissionForm() {
           <button
             type="submit"
             disabled={submitting || !canUpload}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(249,115,22,0.95)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(234,88,12,0.65)] transition hover:bg-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-fit"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
@@ -699,7 +699,7 @@ export default function UploadSubmissionForm() {
         ) : (
           <ul className="space-y-3">
             {uploads.map((upload) => (
-              <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/70 p-4 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur sm:p-5">
+              <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#161d29]/70 p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold text-white">{upload.title}</h3>
                   <div className="flex flex-wrap gap-2">

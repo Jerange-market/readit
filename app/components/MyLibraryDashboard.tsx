@@ -362,7 +362,7 @@ export default function MyLibraryDashboard() {
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center px-4 text-slate-100">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)]">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
           Loading your library...
         </div>
@@ -373,7 +373,7 @@ export default function MyLibraryDashboard() {
   if (loadFailed) {
     return (
       <main className="grid min-h-[75vh] place-items-center px-4 py-10 text-slate-100">
-        <section className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
+        <section className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#161d29]/80 p-8 text-center shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-300">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="9" />
@@ -385,7 +385,7 @@ export default function MyLibraryDashboard() {
           <button
             type="button"
             onClick={() => setLoadAttempt((attempt) => attempt + 1)}
-            className="mt-5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+            className="mt-5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
           >
             Try again
           </button>
@@ -397,7 +397,7 @@ export default function MyLibraryDashboard() {
   if (!userId) {
     return (
       <main className="grid min-h-[75vh] place-items-center px-4 py-10 text-slate-100">
-        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-8 text-center shadow-[0_32px_80px_-38px_rgba(0,0,0,0.9)] backdrop-blur">
+        <section className="w-full max-w-md rounded-3xl border border-white/10 bg-[#161d29]/80 p-8 text-center shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-400/20 bg-blue-500/10 text-blue-300">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
@@ -406,7 +406,7 @@ export default function MyLibraryDashboard() {
           </span>
           <h1 className="mt-5 text-2xl font-black tracking-tight text-white">Your library is waiting</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">Sign in to see your reading progress, shelves, saved quotes, and activity.</p>
-          <Link href="/login" className="mt-6 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_38px_-16px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400">
+          <Link href="/login" className="mt-6 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500">
             Log in
           </Link>
         </section>
@@ -417,7 +417,7 @@ export default function MyLibraryDashboard() {
   return (
     <main id="top" className="min-h-screen text-slate-100">
       <div className="mx-auto min-h-screen max-w-[1400px]">
-        <header className="border-b border-white/10 bg-[#071222]/45 px-4 py-5 backdrop-blur sm:px-7">
+        <header className="border-b border-white/10 bg-[#111827]/45 px-4 py-5 backdrop-blur sm:px-7">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-300">
@@ -447,7 +447,7 @@ export default function MyLibraryDashboard() {
           </div>
         </header>
 
-        <nav aria-label="Library sections" className="flex gap-2 overflow-x-auto border-b border-white/10 bg-[#071222]/30 px-4 py-3 lg:hidden">
+        <nav aria-label="Library sections" className="flex gap-2 overflow-x-auto border-b border-white/10 bg-[#111827]/30 px-4 py-3 lg:hidden">
           <a href="#currently-reading" className="shrink-0 rounded-full border border-blue-400/25 bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-200">
             Reading
           </a>
@@ -464,7 +464,7 @@ export default function MyLibraryDashboard() {
 
         <div className="space-y-7 p-4 sm:p-7">
           <section aria-label="Reading statistics" className="grid gap-4 sm:grid-cols-3">
-            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+            <article className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-400">Average reading / day</p>
@@ -479,7 +479,7 @@ export default function MyLibraryDashboard() {
                 </span>
               </div>
             </article>
-            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+            <article className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-400">Books completed</p>
@@ -493,7 +493,7 @@ export default function MyLibraryDashboard() {
                 </span>
               </div>
             </article>
-            <article className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-38px_rgba(2,8,23,0.95)] backdrop-blur">
+            <article className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium text-slate-400">Current reading streak</p>
@@ -514,7 +514,7 @@ export default function MyLibraryDashboard() {
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
             <section
               id="currently-reading"
-              className="min-w-0 scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="min-w-0 scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <SectionTitle title="Continue reading" detail="Pick up where you left off." />
@@ -530,11 +530,11 @@ export default function MyLibraryDashboard() {
                       <path d="M4 18.5A2.5 2.5 0 0 0 6.5 21H20" />
                     </svg>
                   </span>
-                  <p className="mt-3 font-semibold text-white">Your reading journey starts here</p>
+                  <p className="mt-3 font-semibold text-white">Your library is empty</p>
                   <p className="mt-1 text-sm text-slate-400">Open a book and your progress will appear in this space.</p>
                   <Link
                     href="/search"
-                    className="mt-4 inline-flex rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+                    className="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
                   >
                     Browse books
                   </Link>
@@ -571,7 +571,7 @@ export default function MyLibraryDashboard() {
 
             <section
               id="activity"
-              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="mb-5 flex items-start justify-between gap-3">
                 <SectionTitle title="Reading activity" detail="Minutes spent reading." />
@@ -579,7 +579,7 @@ export default function MyLibraryDashboard() {
                   aria-label="Activity chart range"
                   value={activityRange}
                   onChange={(event) => setActivityRange(Number(event.target.value) as 7 | 30)}
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-xs font-semibold text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2 text-xs font-semibold text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                 >
                   <option value={7}>7 days</option>
                   <option value={30}>30 days</option>
@@ -613,7 +613,7 @@ export default function MyLibraryDashboard() {
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.9fr)]">
             <section
               id="shelves"
-              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
                 <SectionTitle title="Your shelves" detail="Organize books into personal collections." />
@@ -622,7 +622,7 @@ export default function MyLibraryDashboard() {
                   onChange={(event) => setShelfSearch(event.target.value)}
                   aria-label="Search shelves"
                   placeholder="Search shelves..."
-                  className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 sm:w-48"
+                  className="w-full rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15 sm:w-48"
                 />
               </div>
 
@@ -634,7 +634,7 @@ export default function MyLibraryDashboard() {
                   maxLength={60}
                   aria-label="New shelf name"
                   placeholder="Name a new shelf"
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#08162b] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#101622] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                 />
                 <button
                   type="submit"
@@ -672,7 +672,7 @@ export default function MyLibraryDashboard() {
                               const book = availableBooks.find((candidate) => candidate.id === event.target.value);
                               if (book) void addBookToShelf(shelf.id, book);
                             }}
-                            className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                            className="w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-2 text-xs text-slate-200 focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                           >
                             <option value="">Add a book...</option>
                             {availableBooks.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
@@ -700,7 +700,7 @@ export default function MyLibraryDashboard() {
                             ))}
                           </ul>
                         ) : (
-                          <p className="mt-3 text-xs text-slate-500">Add a book to get this shelf started.</p>
+                          <p className="mt-3 text-xs text-slate-500">No titles on this shelf yet.</p>
                         )}
                         {shelf.shelf_books.length > 4 && (
                           <p className="mt-2 text-xs text-slate-500">Showing 4 of {shelf.shelf_books.length} books</p>
@@ -714,10 +714,10 @@ export default function MyLibraryDashboard() {
 
             <section
               id="journey"
-              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="flex items-start justify-between gap-2">
-                <SectionTitle title="Reading journey" detail="Your latest books and progress." />
+                <SectionTitle title="Reading activity" detail="Your latest books and progress." />
                 {activeProgress.length > 5 && (
                   <button
                     type="button"
@@ -762,7 +762,7 @@ export default function MyLibraryDashboard() {
           <div className="grid gap-6 xl:grid-cols-2">
             <section
               id="quotes"
-              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="flex items-start justify-between gap-2">
                 <SectionTitle title="Saved quotes" detail="Passages you saved while reading." />
@@ -784,7 +784,7 @@ export default function MyLibraryDashboard() {
               ) : (
                 <ul className="space-y-3">
                   {quotes.slice(0, showAllQuotes ? quotes.length : 6).map((quote) => (
-                    <li key={quote.id} className="rounded-2xl border border-white/[0.08] bg-[#08162b]/70 p-4">
+                    <li key={quote.id} className="rounded-2xl border border-white/[0.08] bg-[#101622]/70 p-4">
                       <blockquote className="border-l-2 border-blue-400 pl-3 font-serif leading-relaxed text-slate-200">
                         “{quote.quote_text}”
                       </blockquote>
@@ -809,7 +809,7 @@ export default function MyLibraryDashboard() {
 
             <section
               id="impressions"
-              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_28px_70px_-40px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6"
+              className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6"
             >
               <div className="flex items-start justify-between gap-2">
                 <SectionTitle title="Your impressions" detail="Reviews and thoughts you have shared." />

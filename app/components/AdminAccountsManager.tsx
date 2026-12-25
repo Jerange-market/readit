@@ -226,7 +226,7 @@ export default function AdminAccountsManager() {
         </nav>
       </header>
 
-      <section className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-5">
+      <section className="mt-6 rounded-2xl border border-white/10 bg-[#161d29]/75 p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-5">
         <label className="grid gap-2 text-sm font-semibold text-slate-200">
           Search accounts
           <input
@@ -234,7 +234,7 @@ export default function AdminAccountsManager() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by username or display name"
-            className="w-full rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/60 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+            className="w-full rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/60 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
           />
         </label>
         <p className="mt-2 text-xs text-slate-500">
@@ -254,7 +254,7 @@ export default function AdminAccountsManager() {
               const isBusy = busyUsername === profile.username;
               const isSelf = profile.user_id === viewerId;
               return (
-                <li key={profile.user_id} className="rounded-2xl border border-white/10 bg-[#08162b]/65 p-4">
+                <li key={profile.user_id} className="rounded-2xl border border-white/10 bg-[#101622]/65 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 via-sky-500 to-cyan-400 font-bold text-white ring-1 ring-white/15">

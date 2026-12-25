@@ -303,11 +303,11 @@ export default function AdminUploadsQueue() {
       </div>
 
       {uploads.length === 0 ? (
-        <p className="mt-8 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 text-slate-400 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">There are no submissions awaiting review.</p>
+        <p className="mt-8 rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 text-slate-400 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">There are no submissions awaiting review.</p>
       ) : uploads.length > 0 ? (
         <ul className="mt-8 space-y-5">
           {uploads.map((upload) => (
-            <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+            <li key={upload.id} className="rounded-2xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-bold text-white">{upload.title}</h2>
@@ -356,7 +356,7 @@ export default function AdminUploadsQueue() {
                       className="rounded-lg border border-white/10 object-cover"
                     />
                   )}
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-[#08162b] p-4 text-sm text-slate-300">
+                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl border border-white/[0.08] bg-[#101622] p-4 text-sm text-slate-300">
                     {preview.text}
                   </pre>
                   {preview.warnings.length > 0 && (
@@ -373,7 +373,7 @@ export default function AdminUploadsQueue() {
                     type="button"
                     onClick={() => void setReviewedStatus(upload, "ready")}
                     disabled={busyId === upload.id || upload.scan_status !== "clean"}
-                    className="rounded-xl border border-emerald-400/20 bg-emerald-600/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(16,185,129,0.7)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-xl border border-emerald-400/20 bg-emerald-600/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(16,185,129,0.55)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {busyId === upload.id ? "Working..." : "Mark ready for author"}
                   </button>
@@ -400,7 +400,7 @@ export default function AdminUploadsQueue() {
                   </button>
                   <button onClick={() => void approveUpload(upload)}
                     disabled={busyId === upload.id || !upload.rights_confirmed || upload.scan_status !== "clean" || preview?.id !== upload.id}
-                    className="rounded-xl border border-emerald-400/20 bg-emerald-600/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(16,185,129,0.7)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50">
+                    className="rounded-xl border border-emerald-400/20 bg-emerald-600/90 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(16,185,129,0.55)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50">
                     {busyId === upload.id ? "Working..." : upload.scan_status !== "clean" ? "Quarantined" : preview?.id === upload.id ? "Approve and publish" : "Preview before approval"}
                   </button>
                 </div>
@@ -410,7 +410,7 @@ export default function AdminUploadsQueue() {
                 Rejection note (required to reject)
                 <textarea value={notes[upload.id] ?? ""}
                   onChange={(event) => setNotes((current) => ({ ...current, [upload.id]: event.target.value }))}
-                  rows={2} maxLength={2000} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  rows={2} maxLength={2000} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what needs to change before resubmission." />
               </label>
               <button

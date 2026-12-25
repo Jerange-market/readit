@@ -24,7 +24,7 @@ const workflow = [
 export default function VerificationPage() {
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 text-slate-100 sm:px-8">
-      <header className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#0d2240]/95 via-[#0b1b32]/95 to-[#091729]/90 p-6 shadow-[0_30px_80px_-40px_rgba(2,8,23,0.95)] sm:p-8">
+      <header className="overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#1b2839]/95 via-[#161d29]/95 to-[#131b27]/90 p-6 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] sm:p-8">
         <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-sky-200">
           <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 via-blue-500 to-blue-700">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
@@ -41,7 +41,7 @@ export default function VerificationPage() {
         </p>
       </header>
 
-      <section className="mt-5 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8">
+      <section className="mt-5 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-8">
         <h2 className="text-lg font-black tracking-tight text-white">What it means</h2>
         <ul className="mt-4 grid gap-3 text-sm leading-6 text-slate-300">
           {criteria.map((item) => (

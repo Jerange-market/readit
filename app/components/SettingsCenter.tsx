@@ -218,7 +218,7 @@ function SignedOutPrompt({ message }: { message: string }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
           href="/login?next=%2Fsettings"
-          className="rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_34px_-14px_rgba(59,130,246,0.9)] transition hover:from-blue-500 hover:to-blue-400"
+          className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
         >
           Log in
         </Link>
@@ -308,7 +308,7 @@ function SettingsIcon({ name, className = "h-5 w-5" }: { name: SettingsIconName;
 
 function SettingsCard({ children }: { children: ReactNode }) {
   return (
-    <section className="rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-5 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur sm:p-6">
+    <section className="rounded-3xl border border-white/10 bg-[#161d29]/75 p-5 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur sm:p-6">
       {children}
     </section>
   );
@@ -1282,7 +1282,7 @@ export default function SettingsCenter() {
                   <h2 id={groupId} className="mb-2.5 px-1 text-sm font-semibold text-slate-400">
                     {group.label}
                   </h2>
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b1b32]/75 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#161d29]/75 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
                     <div className="divide-y divide-white/[0.06]">
                       {group.items.map((item) => (
                         <a

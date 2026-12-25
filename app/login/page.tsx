@@ -81,13 +81,13 @@ export default function LoginPage() {
 
   return (
     <AuthShell>
-      <section className="rounded-[1.75rem] border border-white/10 bg-[#0b1b32]/80 p-6 text-slate-100 shadow-[0_32px_80px_-32px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8">
+      <section className="rounded-[1.75rem] border border-white/10 bg-[#161d29]/80 p-6 text-slate-100 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:p-8">
         <div className="mb-7">
           <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">
             ReadIt account
           </span>
           <h1 className="mt-4 text-3xl font-black tracking-tight text-white">Welcome back</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-400">Log in to continue your journey.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Sign in to your ReadIt account.</p>
         </div>
 
         <form onSubmit={handleLogin} className="flex flex-col gap-4">
@@ -108,7 +108,7 @@ export default function LoginPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 autoComplete="email"
-                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 py-3.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="w-full rounded-2xl border border-white/10 bg-[#101622]/90 py-3.5 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                 placeholder="you@example.com"
                 required
               />
@@ -137,7 +137,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                className="w-full rounded-2xl border border-white/10 bg-[#08162b]/90 py-3.5 pl-11 pr-14 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="w-full rounded-2xl border border-white/10 bg-[#101622]/90 py-3.5 pl-11 pr-14 text-sm text-white placeholder:text-slate-500 shadow-inner shadow-black/20 transition focus:border-blue-400/70 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
                 placeholder="Enter your password"
                 required
               />
@@ -170,7 +170,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_20px_45px_-18px_rgba(59,130,246,0.95)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1b32] disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-2 w-full rounded-2xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 px-4 py-3.5 text-sm font-bold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#161d29] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? "Logging in..." : "Log in →"}
           </button>

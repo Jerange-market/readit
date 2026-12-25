@@ -96,7 +96,7 @@ export default function BookReportForm({
   };
 
   return (
-    <section aria-labelledby={`book-report-${workId}`} className="mt-6 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 shadow-[0_24px_60px_-36px_rgba(2,8,23,0.95)] backdrop-blur">
+    <section aria-labelledby={`book-report-${workId}`} className="mt-6 rounded-2xl border border-white/10 bg-[#161d29]/75 p-4 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.8)] backdrop-blur">
       <h2 id={`book-report-${workId}`} className="font-semibold text-white">Report a concern</h2>
       <p className="mt-1 text-sm text-slate-400">
         Report a problem with this book or submit a copyright claim. Claims are reviewed privately.
@@ -139,7 +139,7 @@ export default function BookReportForm({
               {reportType === "content" ? (
                 <label className="grid gap-1 text-sm font-semibold text-slate-200">
                   Reason
-                  <select value={reason} onChange={(event) => setReason(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                  <select value={reason} onChange={(event) => setReason(event.target.value)} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
                     <option value="spam">Spam or misleading promotion</option>
                     <option value="harmful">Harmful or inappropriate content</option>
                     <option value="misleading">Misleading book information</option>
@@ -151,23 +151,23 @@ export default function BookReportForm({
                   <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Your name or rights-holder organization
                     <input required minLength={2} maxLength={160} value={claimantName}
-                      onChange={(event) => setClaimantName(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+                      onChange={(event) => setClaimantName(event.target.value)} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                   <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Contact email
                     <input required type="email" maxLength={320} value={contactEmail}
-                      onChange={(event) => setContactEmail(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+                      onChange={(event) => setContactEmail(event.target.value)} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                   <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Describe the copyrighted work and your rights in it
                     <textarea required minLength={10} maxLength={3000} rows={3}
                       value={copyrightedWorkDescription} onChange={(event) => setCopyrightedWorkDescription(event.target.value)}
-                      className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+                      className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                   <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Link to the original work (optional)
                     <input type="url" maxLength={2000} value={sourceUrl}
-                      onChange={(event) => setSourceUrl(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+                      onChange={(event) => setSourceUrl(event.target.value)} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                   <label className="flex items-start gap-2 text-sm text-slate-300">
                     <input required type="checkbox" checked={goodFaithConfirmed}
@@ -177,7 +177,7 @@ export default function BookReportForm({
                   <label className="grid gap-1 text-sm font-semibold text-slate-200">
                     Electronic signature (type your full name)
                     <input required minLength={2} maxLength={160} value={electronicSignature}
-                      onChange={(event) => setElectronicSignature(event.target.value)} className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+                      onChange={(event) => setElectronicSignature(event.target.value)} className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
                   </label>
                 </>
               )}
@@ -186,7 +186,7 @@ export default function BookReportForm({
                 {reportType === "copyright" ? "Details of the claimed infringement" : "Details"}
                 <textarea required minLength={10} maxLength={5000} rows={4} value={details}
                   onChange={(event) => setDetails(event.target.value)}
-                  className="rounded-xl border border-white/10 bg-[#08162b] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="rounded-xl border border-white/10 bg-[#101622] px-3 py-2.5 font-normal text-slate-100 placeholder:text-slate-500 focus:border-blue-400/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   placeholder="Explain what is wrong and where moderators can find it." />
               </label>
               <p className="text-xs text-slate-500">

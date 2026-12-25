@@ -243,19 +243,19 @@ export default function Navigation() {
 
   const drawerLinkClass = (href: string, accent = false) => {
     const active = isActive(href);
-    return `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+    return `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
       active
-        ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-[0_10px_30px_-12px_rgba(59,130,246,0.85)]"
+        ? "bg-blue-500/15 text-blue-100 ring-1 ring-inset ring-blue-400/25"
         : accent
-          ? "text-blue-200 hover:bg-blue-500/10 hover:text-white"
-          : "text-slate-300 hover:bg-white/[0.055] hover:text-white"
+          ? "text-blue-300 hover:bg-white/[0.06] hover:text-white"
+          : "text-slate-300 hover:bg-white/[0.05] hover:text-white"
     }`;
   };
 
   return (
     <>
-      <nav className="sticky top-0 z-50 border-b border-white/10 bg-[#071222]/85 shadow-[0_18px_40px_-28px_rgba(2,8,23,0.9)] backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1680px] items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+      <nav className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#111827]/90 shadow-[0_10px_30px_-24px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
@@ -270,8 +270,8 @@ export default function Navigation() {
                 <path d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            <Link href="/" aria-label="ReadIt home" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-              <span className="text-xl font-black tracking-tight text-white sm:text-2xl">
+            <Link href="/" aria-label="ReadIt home" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+              <span className="inline-flex items-center rounded-xl bg-white/[0.04] px-3 py-1.5 text-lg font-black tracking-tight text-white ring-1 ring-white/[0.06] sm:text-xl">
                 Read<span className="text-blue-400">It</span>
               </span>
             </Link>
@@ -310,14 +310,14 @@ export default function Navigation() {
             type="button"
             aria-label="Close navigation menu"
             onClick={closeMenu}
-            className="absolute inset-0 h-full w-full bg-slate-950/70 backdrop-blur-sm"
+            className="absolute inset-0 h-full w-full bg-black/65 backdrop-blur-sm"
           />
           <aside
             id="readit-navigation-menu"
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
-            className="absolute inset-y-0 left-0 flex w-[min(19.5rem,88vw)] flex-col overflow-y-auto border-r border-white/10 bg-[#071222] px-4 py-5 shadow-2xl [animation:readit-drawer-in_220ms_ease-out]"
+            className="absolute inset-y-0 left-0 flex w-[min(19.5rem,88vw)] flex-col overflow-y-auto border-r border-white/[0.08] bg-[#0f1520] px-4 py-5 shadow-2xl [animation:readit-drawer-in_220ms_ease-out]"
           >
             <div className="mb-7 flex items-center justify-between gap-3">
               <Link href="/" onClick={closeMenu} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
@@ -337,21 +337,21 @@ export default function Navigation() {
               </button>
             </div>
 
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Read and discover</p>
-            <nav aria-label="Read and discover" className="space-y-1">
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Explore</p>
+            <nav aria-label="Explore" className="space-y-1">
               <Link href="/fyp" onClick={closeMenu} aria-current={pathname === "/fyp" ? "page" : undefined} className={drawerLinkClass("/fyp")}>
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 3.5 13.7 8l4.5 1.7-4.5 1.7L12 16l-1.7-4.6L5.8 9.7 10.3 8 12 3.5Z" />
                   <path d="m18.5 15.5.8 2.5 2.5.8-2.5.8-.8 2.4-.8-2.4-2.5-.8 2.5-.8.8-2.5Z" />
                 </svg>
-                For You
+                Discover
               </Link>
               <Link href="/search" onClick={closeMenu} aria-current={pathname === "/search" ? "page" : undefined} className={drawerLinkClass("/search")}>
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="11" cy="11" r="6.5" />
                   <path d="m16 16 4.5 4.5" />
                 </svg>
-                Browse books
+                Catalog
               </Link>
               <Link href="/settings" onClick={closeMenu} aria-current={pathname === "/settings" ? "page" : undefined} className={drawerLinkClass("/settings")}>
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -389,7 +389,7 @@ export default function Navigation() {
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14" />
                     </svg>
-                    Upload a book
+                    Publish a book
                   </Link>
                 </>
               )}
@@ -415,7 +415,7 @@ export default function Navigation() {
                   <Link
                     href="/signup"
                     onClick={closeMenu}
-                    className="mt-2 flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 px-3 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_-14px_rgba(59,130,246,0.85)] transition hover:from-blue-500 hover:to-blue-400"
+                    className="mt-2 flex items-center justify-center rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] transition hover:bg-blue-500"
                   >
                     Sign up
                   </Link>

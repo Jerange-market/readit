@@ -50,7 +50,7 @@ function AuthorPageContent() {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-8">
-        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300">
+        <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
           Loading author...
         </div>
@@ -79,7 +79,7 @@ function AuthorPageContent() {
         ← Back to search
       </Link>
 
-      <section className="mt-5 rounded-3xl border border-white/10 bg-[#0b1b32]/80 p-6 shadow-[0_32px_80px_-48px_rgba(2,8,23,0.95)] backdrop-blur sm:p-8">
+      <section className="mt-5 rounded-3xl border border-white/10 bg-[#161d29]/80 p-6 shadow-[0_18px_44px_-32px_rgba(0,0,0,0.8)] backdrop-blur sm:p-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
           <div className="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 text-4xl font-black text-white ring-1 ring-white/15">
             <span>{initials}</span>
@@ -173,7 +173,7 @@ function AuthorPageContent() {
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {author.works.map((work: ExternalAuthorWork) => (
-              <li key={`${work.source}:${work.external_id ?? work.title}`} className="flex gap-4 rounded-2xl border border-white/10 bg-[#0b1b32]/75 p-4 backdrop-blur">
+              <li key={`${work.source}:${work.external_id ?? work.title}`} className="flex gap-4 rounded-2xl border border-white/10 bg-[#161d29]/75 p-4 backdrop-blur">
                 <div className="relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-blue-600 via-indigo-700 to-slate-950 ring-1 ring-white/10">
                   <div className="absolute inset-0 flex items-center justify-center p-1.5 text-center font-serif text-[10px] font-bold leading-tight text-white/90">
                     {work.title}
@@ -201,14 +201,14 @@ function AuthorPageContent() {
                     {work.in_readit && work.work_id ? (
                       <Link
                         href={`/works/${work.work_id}`}
-                        className="rounded-lg bg-gradient-to-r from-blue-600 to-blue-500 px-2.5 py-2 text-[11px] font-semibold text-white transition hover:from-blue-500 hover:to-blue-400"
+                        className="rounded-lg bg-blue-600 px-2.5 py-2 text-[11px] font-semibold text-white transition hover:bg-blue-500"
                       >
                         View in ReadIt
                       </Link>
                     ) : (
                       <Link
                         href={`/search?tab=books&q=${encodeURIComponent(work.title)}`}
-                        className="rounded-lg bg-gradient-to-r from-orange-600 to-orange-500 px-2.5 py-2 text-[11px] font-semibold text-white transition hover:from-orange-500 hover:to-orange-400"
+                        className="rounded-lg bg-orange-600 px-2.5 py-2 text-[11px] font-semibold text-white transition hover:bg-orange-500"
                       >
                         Find and add
                       </Link>
@@ -239,7 +239,7 @@ export default function AuthorPage() {
     <Suspense
       fallback={(
         <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 text-slate-100 sm:px-8">
-          <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#0b1b32]/75 p-6 text-slate-300">
+          <div className="flex items-center gap-3 rounded-3xl border border-white/10 bg-[#161d29]/75 p-6 text-slate-300">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" aria-hidden="true" />
             Loading author...
           </div>

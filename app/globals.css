@@ -161,32 +161,14 @@
   animation: readit-page-sheen-previous 640ms ease-out both;
 }
 
-@keyframes profile-banner-fade {
-  0% {
-    background-position: 0% 50%;
-    opacity: 0.3;
-  }
-
-  50% {
-    opacity: 0.62;
-  }
-
-  100% {
-    background-position: 100% 50%;
-    opacity: 0.34;
-  }
-}
-
 .profile-banner-fade {
   background-image: linear-gradient(
     112deg,
     transparent 18%,
-    rgba(59, 130, 246, 0.25) 42%,
-    rgba(34, 211, 238, 0.2) 53%,
-    transparent 78%
+    rgba(59, 130, 246, 0.12) 46%,
+    rgba(148, 163, 184, 0.08) 58%,
+    transparent 82%
   );
-  background-size: 220% 100%;
-  animation: profile-banner-fade 9s ease-in-out infinite alternate;
   pointer-events: none;
 }
 
@@ -288,11 +270,11 @@ html[data-reduce-motion="true"] *::after {
 }
 
 :root {
-  --background: #060f1e;
-  --foreground: #e8effa;
-  --surface: #0b1b32;
-  --surface-elevated: #0f2340;
-  --border-subtle: rgba(148, 163, 184, 0.14);
+  --background: #0b0f17;
+  --foreground: #eef2f8;
+  --surface: #161d29;
+  --surface-elevated: #1c2534;
+  --border-subtle: rgba(148, 163, 184, 0.11);
   --accent: #3b82f6;
   --accent-warm: #f97316;
   color-scheme: dark;
@@ -314,19 +296,18 @@ html[data-reduce-motion="true"] *::after {
 
   html {
     min-height: 100%;
-    background-color: #060f1e;
+    background-color: #0b0f17;
     color-scheme: dark;
     scroll-behavior: smooth;
   }
 
   body {
     min-height: 100vh;
-    background-color: #060f1e;
+    background-color: #0b0f17;
     background-image:
-      radial-gradient(ellipse 60% 46% at 10% -8%, rgba(37, 99, 235, 0.22), transparent 72%),
-      radial-gradient(ellipse 48% 38% at 92% -2%, rgba(14, 165, 233, 0.12), transparent 72%),
-      radial-gradient(ellipse 42% 36% at 78% 100%, rgba(29, 78, 216, 0.1), transparent 75%),
-      linear-gradient(180deg, #071222 0%, #060f1e 44%, #050c18 100%);
+      radial-gradient(ellipse 55% 38% at 12% -10%, rgba(37, 99, 235, 0.12), transparent 70%),
+      radial-gradient(ellipse 42% 32% at 92% -6%, rgba(14, 165, 233, 0.06), transparent 70%),
+      linear-gradient(180deg, #0e141f 0%, #0b0f17 48%, #090d14 100%);
     background-attachment: fixed;
     color: var(--foreground);
     font-family: Inter, var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -344,7 +325,7 @@ html[data-reduce-motion="true"] *::after {
   textarea {
     color-scheme: dark;
     border: 1px solid rgba(148, 163, 184, 0.16);
-    background-color: #08162b;
+    background-color: #101622;
     color: #e6eefb;
     transition:
       border-color 150ms ease,
@@ -362,12 +343,12 @@ html[data-reduce-motion="true"] *::after {
   textarea:focus-visible {
     outline: none;
     border-color: rgba(96, 165, 250, 0.72);
-    background-color: #0a1a31;
+    background-color: #141d2b;
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
   }
 
   select option {
-    background-color: #0b1b32;
+    background-color: #161d29;
     color: #e6eefb;
   }
 
@@ -384,35 +365,35 @@ html[data-reduce-motion="true"] *::after {
     margin-right: 0.75rem;
     border: 0;
     border-radius: 0.6rem;
-    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    background: #2563eb;
     color: #ffffff;
     padding: 0.55rem 0.9rem;
     font-weight: 600;
     cursor: pointer;
-    transition: filter 150ms ease;
+    transition: background-color 150ms ease;
   }
 
   input[type="file"]::file-selector-button:hover {
-    filter: brightness(1.08);
+    background: #3b82f6;
   }
 
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #060f1e;
+    background: #0b0f17;
   }
 
   ::-webkit-scrollbar-thumb {
-    border: 2px solid #060f1e;
+    border: 2px solid #0b0f17;
     border-radius: 999px;
-    background: #1e3a5f;
+    background: #273245;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #2d4f7c;
+    background: #3b4a63;
   }
 }
 
@@ -420,8 +401,8 @@ html[data-reduce-motion="true"] *::after {
   .readit-auth-input {
     width: 100%;
     border-radius: 0.85rem;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    background-color: rgba(8, 22, 43, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    background-color: rgba(16, 22, 34, 0.92);
     padding: 0.8rem 0.95rem;
     color: #f1f5f9;
     font-size: 0.9rem;
@@ -433,8 +414,41 @@ html[data-reduce-motion="true"] *::after {
 
   .readit-auth-input:focus-visible {
     outline: none;
-    border-color: rgba(96, 165, 250, 0.75);
-    background-color: #0a1a31;
+    border-color: rgba(96, 165, 250, 0.72);
+    background-color: #141d2b;
     box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.16);
+  }
+
+  .readit-social-card {
+    border: 1px solid rgba(148, 163, 184, 0.1);
+    background-color: rgba(22, 29, 41, 0.92);
+    box-shadow: 0 18px 48px -36px rgba(0, 0, 0, 0.9);
+    transition:
+      border-color 180ms ease,
+      background-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+  }
+
+  .readit-social-card:hover {
+    border-color: rgba(96, 165, 250, 0.24);
+    background-color: rgba(28, 37, 52, 0.96);
+    box-shadow: 0 22px 52px -34px rgba(15, 23, 42, 0.95);
+  }
+
+  .readit-social-pill {
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background-color: rgba(255, 255, 255, 0.035);
+    color: #cbd5e1;
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .readit-social-pill:hover {
+    border-color: rgba(148, 163, 184, 0.24);
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
   }
 }
