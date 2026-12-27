@@ -11,13 +11,14 @@ npm install
 npm start
 ```
 
-By default the app loads `http://localhost:3000`. To point it somewhere else,
-either set `READIT_APP_URL` in the environment or create `app-config.json`
-(gitignored) from `app-config.example.json`:
+By default the app loads the deployed ReadIt site at
+`https://readit-swart.vercel.app`. To point it somewhere else (for example a
+local dev server), either set `READIT_APP_URL` in the environment or create
+`app-config.json` (gitignored) from `app-config.example.json`:
 
 ```json
 {
-  "appUrl": "https://readit.example.com",
+  "appUrl": "https://readit-swart.vercel.app",
   "updateUrl": "https://github.com/Jerange-market/readit/releases/latest"
 }
 ```
@@ -29,7 +30,7 @@ the hosted site can detect the installed version and show update prompts.
 
 ```powershell
 # Writes app-config.json from READIT_APP_URL (and optional READIT_UPDATE_URL)
-$env:READIT_APP_URL = "https://readit.example.com"
+$env:READIT_APP_URL = "https://readit-swart.vercel.app"
 npm run config
 
 npm run dist:win   # Windows NSIS installer -> release/ReadIt-Setup-1.0.0.exe

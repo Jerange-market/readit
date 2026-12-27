@@ -10,8 +10,8 @@ generated icons and splash screens, and the in-app update prompt.
 npm install
 
 # Required to bake the hosted site URL into the native project config
-READIT_APP_URL=https://readit.example.com npx cap sync android
-READIT_APP_URL=https://readit.example.com npx cap sync ios
+READIT_APP_URL=https://readit-swart.vercel.app npx cap sync android
+READIT_APP_URL=https://readit-swart.vercel.app npx cap sync ios
 ```
 
 Android (`android/`, app ID `app.readit.mobile`, minSdk 26, compile/target SDK

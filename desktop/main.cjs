@@ -3,7 +3,7 @@ const path = require("node:path");
 const { app, BrowserWindow, Menu, shell, ipcMain, session } = require("electron");
 
 const APP_NAME = "ReadIt";
-const DEFAULT_APP_URL = "http://localhost:3000";
+const DEFAULT_APP_URL = "https://readit-swart.vercel.app";
 const DEFAULT_UPDATE_URL = "https://github.com/Jerange-market/readit/releases/latest";
 
 function readConfig() {

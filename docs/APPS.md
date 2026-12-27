@@ -23,7 +23,7 @@ desktop and mobile packages do not embed Supabase credentials.
    `/admin/updates` and the in-app update prompt.
 
 2. **Deploy the web app** and note its public HTTPS URL (for example
-   `https://readit.example.com`). Set it as the GitHub Actions repository
+   `https://readit-swart.vercel.app`). Set it as the GitHub Actions repository
    variable `READIT_APP_URL` under **Settings → Secrets and variables → Actions
    → Variables**. Optionally set `READIT_UPDATE_URL` to the page that should
    open when a user taps the desktop “Check for Updates” menu item; it defaults
@@ -81,7 +81,7 @@ npm install
 npm start
 
 # Package with the deployed URL written into app-config.json
-$env:READIT_APP_URL = "https://readit.example.com"
+$env:READIT_APP_URL = "https://readit-swart.vercel.app"
 npm run config
 npm run dist:win   # release/ReadIt-Setup-1.0.0.exe
 npm run dist:mac   # run on macOS: DMG + ZIP
@@ -100,8 +100,8 @@ See [`mobile/README.md`](../mobile/README.md) for details.
 ```bash
 cd mobile
 npm install
-READIT_APP_URL=https://readit.example.com npx cap sync android
-READIT_APP_URL=https://readit.example.com npx cap sync ios
+READIT_APP_URL=https://readit-swart.vercel.app npx cap sync android
+READIT_APP_URL=https://readit-swart.vercel.app npx cap sync ios
 ```
 
 - Android project: `mobile/android/` (application ID `app.readit.mobile`,
