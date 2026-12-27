@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ReadIt — Connection unavailable</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f17;
+        --panel: #111927;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background:
+          radial-gradient(ellipse 55% 50% at 12% 8%, rgba(37, 99, 235, 0.16), transparent 65%),
+          var(--bg);
+        color: var(--text);
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: 100%;
+        max-width: 430px;
+        padding: 32px;
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        background: rgba(17, 25, 39, 0.92);
+        box-shadow: 0 32px 90px -32px rgba(0, 0, 0, 0.9);
+      }
+      .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: #fff;
+        padding: 5px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+      }
+      .mark img { width: 100%; height: 100%; object-fit: contain; }
+      .wordmark { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+      .caption { font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--muted); margin-top: 2px; }
+      h1 {
+        margin: 0;
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 30px;
+        font-weight: 600;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+      p { margin: 12px 0 0; font-size: 14px; line-height: 1.65; color: #cbd5e1; }
+      button {
+        margin-top: 24px;
+        width: 100%;
+        padding: 11px 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #2563eb;
+        color: #fff;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 120ms ease;
+      }
+      button:hover { background: #3b82f6; }
+      button:disabled { opacity: 0.65; cursor: wait; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <span class="mark"><img src="assets/readit-logo.png" alt="" /></span>
+        <span>
+          <div class="wordmark">ReadIt</div>
+          <div class="caption">Reading &amp; publishing</div>
+        </span>
+      </div>
+      <h1>We couldn&rsquo;t reach ReadIt.</h1>
+      <p>Check your internet connection and try again. If you are running a local development server, make sure it is started.</p>
+      <button id="retry" type="button">Try again</button>
+    </main>
+    <script>
+      const button = document.getElementById("retry");
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        button.textContent = "Connecting…";
+        try {
+          if (window.readitDesktop?.retryLoad) {
+            await window.readitDesktop.retryLoad();
+          } else {
+            window.location.reload();
+          }
+        } catch {
+          button.disabled = false;
+          button.textContent = "Try again";
+        }
+      });
+    </script>
+  </body>
+</html>

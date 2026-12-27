@@ -1,6 +1,6 @@
 # ReadIt release readiness
 
-Last reviewed: 2026-12-22
+Last reviewed: 2026-12-25
 
 This document separates what has been completed in the repository from what
 only the production owner can complete in Supabase, hosting, email, and
@@ -19,9 +19,12 @@ npm run check:supabase
 - `npm run check` runs TypeScript, ESLint, and a production build.
 - `npm run check:supabase` reads `.env.local` (or process environment) and checks
   the configured Supabase project for the database objects added by migrations
-  26, 28, 29, and 30. It never prints keys.
-- The check on 2026-12-22 found migrations 26, 28, 29, and 30 already present on
-  the configured project. Migration 31 still needs to be applied.
+  26, 28, 29, 30, 31, and 32. It never prints keys.
+- The check on 2026-12-25 found migrations 26, 28, 29, 30, and 31 already
+  present on the configured project. Migration 32 still needs to be applied.
+- Migration 32 (`202612250001_app_releases.sql`) adds the administrator-managed
+  update release table used by desktop, mobile, and web update prompts; the
+  readiness check reports it as missing until it is applied.
 - Migration 27 changes the behavior of `is_verified_reader()` rather than
   adding a new object, so the REST schema check cannot prove it is applied.
   Verify it with an authenticated active account that does not have the blue
@@ -29,16 +32,19 @@ npm run check:supabase
 
 ## Release blockers that require production access
 
-### 1. Apply the final migration
+### 1. Apply the pending migrations
 
-Apply migrations in order in the Supabase SQL Editor (or with the Supabase CLI
-against the production project):
+Apply pending migrations in order in the Supabase SQL Editor (or with the
+Supabase CLI against the production project). Migrations through
+`202612220005_final_review_publishing.sql` are already present on the configured
+project; `202612250001_app_releases.sql` is still pending:
 
 1. `supabase/migrations/202612220001_active_account_full_access.sql`
 2. `supabase/migrations/202612220002_book_formatting_and_pagination.sql`
 3. `supabase/migrations/202612220003_book_profile_actions.sql`
 4. `supabase/migrations/202612220004_release_hardening.sql`
 5. `supabase/migrations/202612220005_final_review_publishing.sql`
+6. `supabase/migrations/202612250001_app_releases.sql` (pending)
 
 Then run:
 
@@ -132,6 +138,9 @@ test account:
       follow, report, pin, or delete.
 - [ ] Confirm success/error messages are bottom-center toasts that dismiss
       after about 15 seconds.
+- [ ] As an admin, publish a test release at `/admin/updates` with a version
+      newer than the running app; confirm older desktop/mobile/web sessions show
+      the update prompt and that dismissing an optional prompt remembers it.
 
 ### 8. Verify permanent deletion in Supabase
 
@@ -167,12 +176,32 @@ external legal pages if they make a stronger verification claim.
   are still deleted, but the public cover object may remain orphaned.
 - No automated end-to-end browser test suite exists yet.
 
+## Desktop and mobile app releases
+
+See [`APPS.md`](./APPS.md) for the Electron desktop app (Windows, macOS, Linux)
+and Capacitor mobile app (iOS, Android), the `Build Apps` workflow, and the
+administrator update prompt flow.
+
+- [ ] Set the GitHub Actions repository variable `READIT_APP_URL` to the
+      production HTTPS site URL.
+- [ ] Apply migration 32 so `/admin/updates` and update prompts work.
+- [ ] Build and test the Windows installer, macOS DMG/ZIP, and Linux
+      AppImage/DEB from the `Build Apps` workflow.
+- [ ] Test the Android debug APK on a device; configure a Play signing keystore
+      before publishing a release AAB.
+- [ ] Configure Apple Developer signing on macOS to build and upload a signed
+      iOS archive (the CI artifact is an unsigned simulator build).
+- [ ] Publish the first release at `/admin/updates` with matching version
+      numbers and verify the update prompt on an older install.
+
 ## Release gate
 
 The app is ready to release only when:
 
 - [ ] `npm run check` passes.
 - [ ] `npm run check:supabase` passes against production.
+- [ ] Migration 32 (`202612250001_app_releases.sql`) is applied.
 - [ ] The instant-publishing decision is signed off.
 - [ ] Email, backups/restore, monitoring, and env configuration are verified.
 - [ ] The smoke test and deletion verification are complete.
+- [ ] The desktop and mobile app build/signing checklist above is complete.

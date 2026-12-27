@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
+import AppUpdateNotice from "./components/AppUpdateNotice";
 import AuthGate from "./components/AuthGate";
 import Navigation from "./components/Navigation";
 import PreferenceSync from "./components/PreferenceSync";
@@ -35,6 +36,7 @@ export default function RootLayout({
         <Suspense fallback={<div className="min-h-[60vh]" />}>
           <AuthGate>{children}</AuthGate>
         </Suspense>
+        <AppUpdateNotice />
         <ToastHost />
       </body>
     </html>

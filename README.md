@@ -36,6 +36,7 @@ use Supabase. Apply the migrations in order in the Supabase SQL Editor:
 29. [`202612220003_book_profile_actions.sql`](./supabase/migrations/202612220003_book_profile_actions.sql)
 30. [`202612220004_release_hardening.sql`](./supabase/migrations/202612220004_release_hardening.sql)
 31. [`202612220005_final_review_publishing.sql`](./supabase/migrations/202612220005_final_review_publishing.sql)
+32. [`202612250001_app_releases.sql`](./supabase/migrations/202612250001_app_releases.sql)
 
 After configuring `.env.local`, `npm run check:supabase` checks the configured
 Supabase project for the database objects added by the recent migrations
@@ -43,6 +44,13 @@ without printing any keys. `npm run check` runs TypeScript, ESLint, and a
 production build. The full release checklist, including production-only email,
 backup, monitoring, and smoke-test steps, is in
 [`docs/RELEASE_READINESS.md`](./docs/RELEASE_READINESS.md).
+
+Administrators can publish in-app update notices at `/admin/updates` after
+applying the app releases migration. ReadIt also has an Electron desktop app
+(`desktop/`, for Windows, macOS, and Linux) and a Capacitor mobile app
+(`mobile/`, for Android and iOS). See [`docs/APPS.md`](./docs/APPS.md) for
+building the installers, configuring `READIT_APP_URL`, update prompts, and
+store-signing requirements.
 
 The first migration expects the existing `public.works` catalog table and a
 Supabase Auth project. The second creates a public profile-picture bucket with

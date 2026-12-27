@@ -42,3 +42,28 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# desktop app (Electron)
+/desktop/node_modules/
+/desktop/release/
+/desktop/app-config.json
+
+# mobile app (Capacitor)
+/mobile/node_modules/
+/mobile/android/.gradle/
+/mobile/android/.idea/
+/mobile/android/build/
+/mobile/android/app/build/
+/mobile/android/app/src/main/res/xml/network_security_config.xml
+/mobile/android/local.properties
+/mobile/android/app/*.jks
+/mobile/android/app/*.keystore
+/mobile/ios/App/Pods/
+/mobile/ios/App/DerivedData/
+/mobile/ios/App/build/
+/mobile/ios/App/CapApp-SPM/.build/
+/mobile/ios/App/CapApp-SPM/symlinks/
+/mobile/ios/App/App.xcodeproj/xcuserdata/
+/mobile/ios/App/App.xcworkspace/xcuserdata/
+/mobile/artifacts/
+*.mobileprovision

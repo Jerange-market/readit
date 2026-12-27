@@ -1,0 +1,196 @@
+name: Build Apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "app-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: dist:win
+            artifact: readit-windows
+            path: desktop/release/ReadIt-Setup-*.exe
+          - name: macOS
+            os: macos-latest
+            target: dist:mac
+            artifact: readit-macos
+            path: |
+              desktop/release/ReadIt-*.dmg
+              desktop/release/ReadIt-*.zip
+          - name: Linux
+            os: ubuntu-latest
+            target: dist:linux
+            artifact: readit-linux
+            path: |
+              desktop/release/ReadIt-*.AppImage
+              desktop/release/ReadIt-*.deb
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        run: npm ci
+
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+
+      - name: Configure ReadIt server URL
+        env:
+          READIT_APP_URL: ${{ vars.READIT_APP_URL }}
+          READIT_UPDATE_URL: ${{ vars.READIT_UPDATE_URL }}
+        shell: bash
+        run: |
+          if [ -z "$READIT_APP_URL" ]; then
+            echo "::error::Set the repository variable READIT_APP_URL to your deployed ReadIt URL before building."
+            exit 1
+          fi
+          node scripts/write-config.cjs
+
+      - name: Build desktop installer
+        run: npm run ${{ matrix.target }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" > /dev/null
+
+      - name: Install mobile dependencies
+        run: npm ci
+
+      - name: Configure ReadIt server URL
+        env:
+          READIT_APP_URL: ${{ vars.READIT_APP_URL }}
+        shell: bash
+        run: |
+          if [ -z "$READIT_APP_URL" ]; then
+            echo "::error::Set the repository variable READIT_APP_URL to your deployed ReadIt URL before building."
+            exit 1
+          fi
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk ../artifacts/ReadIt-Android-debug.apk
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: readit-android
+          path: mobile/artifacts/ReadIt-Android-debug.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS Simulator Build
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        run: npm ci
+
+      - name: Configure ReadIt server URL and sync iOS
+        env:
+          READIT_APP_URL: ${{ vars.READIT_APP_URL }}
+        shell: bash
+        run: |
+          if [ -z "$READIT_APP_URL" ]; then
+            echo "::error::Set the repository variable READIT_APP_URL to your deployed ReadIt URL before building."
+            exit 1
+          fi
+          npx cap sync ios
+
+      - name: Build iOS simulator app
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p artifacts
+          ditto -c -k --sequesterRsrc --keepParent \
+            ios/build/Build/Products/Debug-iphonesimulator/App.app \
+            artifacts/ReadIt-iOS-Simulator.zip
+
+      - name: Upload iOS simulator artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: readit-ios-simulator
+          path: mobile/artifacts/ReadIt-iOS-Simulator.zip
+          if-no-files-found: error

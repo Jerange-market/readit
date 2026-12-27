@@ -107,6 +107,7 @@ const checks = [
     p_status: "pending",
     p_note: null,
   })],
+  ["migration 32 · app_releases table", () => tableColumnExists("app_releases", "version")],
 ];
 
 let missing = 0;

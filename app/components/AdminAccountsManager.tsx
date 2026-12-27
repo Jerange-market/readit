@@ -223,6 +223,12 @@ export default function AdminAccountsManager() {
           >
             Uploads
           </Link>
+          <Link
+            href="/admin/updates"
+            className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+          >
+            App updates
+          </Link>
         </nav>
       </header>
 

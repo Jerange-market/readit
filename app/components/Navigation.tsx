@@ -431,9 +431,14 @@ export default function Navigation() {
                 <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Moderation</p>
                 <nav aria-label="Moderation" className="space-y-1">
                   {isAdmin && (
-                    <Link href="/admin/users" onClick={closeMenu} className={drawerLinkClass("/admin/users")}>
-                      Manage accounts
-                    </Link>
+                    <>
+                      <Link href="/admin/users" onClick={closeMenu} className={drawerLinkClass("/admin/users")}>
+                        Manage accounts
+                      </Link>
+                      <Link href="/admin/updates" onClick={closeMenu} className={drawerLinkClass("/admin/updates")}>
+                        App updates
+                      </Link>
+                    </>
                   )}
                   <Link href="/admin/uploads" onClick={closeMenu} className={drawerLinkClass("/admin/uploads")}>
                     <span>Upload moderation</span>
