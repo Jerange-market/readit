@@ -227,7 +227,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
           setOpen((current) => !current);
           if (!open) void loadNotifications(true);
         }}
-        className={`relative inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+        className={`readit-notification-button relative inline-flex h-10 w-10 items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           open
             ? "border-blue-400/30 bg-blue-500/15 text-blue-200"
             : "border-white/10 bg-white/[0.035] text-slate-300 hover:bg-white/[0.075] hover:text-white"
@@ -248,7 +248,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
         <section
           id="readit-notifications"
           aria-label="Notifications"
-          className="absolute right-0 z-[70] mt-2 max-h-[min(75vh,36rem)] w-[min(25rem,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#161d29]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+          className="readit-notification-panel absolute right-0 z-[70] mt-2 max-h-[min(75vh,36rem)] w-[min(25rem,92vw)] overflow-y-auto rounded-2xl border border-white/10 bg-[#161d29]/95 p-3 text-slate-100 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-2 pb-3">
             <div>
@@ -304,7 +304,7 @@ export default function NotificationBell({ userId }: { userId: string }) {
                   <button
                     type="button"
                     onClick={() => void openGroup(group)}
-                    className={`my-1 block w-full rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.055] ${
+                    className={`readit-notification-item my-1 block w-full rounded-xl px-3 py-3 text-left transition hover:bg-white/[0.055] ${
                       group.unreadCount > 0 ? "bg-blue-500/[0.08]" : ""
                     }`}
                   >

@@ -1,111 +1,153 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { usePlatform } from "./platform/PlatformProvider";
+import { PLATFORM_META } from "../lib/platform";
+
+const HERO_FEATURES = [
+  {
+    number: "01",
+    title: "Catalog",
+    detail: "Reader-published works and curated external editions.",
+  },
+  {
+    number: "02",
+    title: "Library",
+    detail: "Shelves, reading progress, notes, and reviews in one place.",
+  },
+  {
+    number: "03",
+    title: "Publish",
+    detail: "Format, review, and release your own manuscript.",
+  },
+];
+
+function AuthBrand({ compact = false }: { compact?: boolean }) {
+  return (
+    <Link href="/" className={`auth-brand${compact ? " is-compact" : ""}`}>
+      <span className="auth-brand-mark">
+        <Image src="/readit-logo-v2.png" alt="" width={36} height={36} className="h-full w-full object-contain" />
+      </span>
+      <span className="auth-brand-copy">
+        <span className="auth-brand-name">Read<span>It</span></span>
+        {!compact && <span className="auth-brand-tag">Reading &amp; publishing</span>}
+      </span>
+    </Link>
+  );
+}
+
+function DesktopHero() {
+  return (
+    <aside className="auth-hero">
+      <div className="auth-hero-glow" aria-hidden="true" />
+      <AuthBrand />
+      <div className="auth-hero-copy">
+        <div className="auth-hero-eyebrow">
+          <span aria-hidden="true" />
+          The ReadIt platform
+        </div>
+        <h2>A focused home for reading and publishing.</h2>
+        <p>
+          Browse community-published books, build your personal library, and submit manuscripts through a clear
+          validation and final-review process.
+        </p>
+        <div className="auth-hero-features">
+          {HERO_FEATURES.map((item) => (
+            <div key={item.number} className="auth-hero-feature">
+              <span>{item.number}</span>
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.detail}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="auth-hero-foot">
+        <span>ReadIt Editions</span>
+        <span>Independent publishing</span>
+      </div>
+    </aside>
+  );
+}
+
+function MobileHero({ platformLabel }: { platformLabel: string }) {
+  return (
+    <div className="auth-mobile-hero">
+      <AuthBrand />
+      <p className="auth-mobile-kicker">{platformLabel} edition</p>
+      <h2>A focused home for reading and publishing.</h2>
+      <p className="auth-mobile-sub">Read community stories, keep your library in sync, and publish your own books.</p>
+    </div>
+  );
+}
 
 export default function AuthShell({ children }: { children: ReactNode }) {
+  const { platform } = usePlatform();
+  const platformLabel = PLATFORM_META[platform].label;
+
+  if (platform === "android" || platform === "ios") {
+    return (
+      <main className={`auth-shell auth-${platform}`}>
+        <div className="auth-mobile-backdrop" aria-hidden="true" />
+        <MobileHero platformLabel={platformLabel} />
+        <section className="auth-mobile-panel">
+          <div className="auth-form-slot">{children}</div>
+        </section>
+        <p className="auth-mobile-foot">
+          ReadIt for {platform === "ios" ? "iOS · iPhone & iPad" : "Android · Material 3"}
+        </p>
+      </main>
+    );
+  }
+
+  if (platform === "macos") {
+    return (
+      <main className="auth-shell auth-macos">
+        <div className="auth-macos-backdrop" aria-hidden="true" />
+        <section className="auth-mac-window">
+          <div className="auth-mac-side">
+            <AuthBrand />
+            <div className="auth-mac-editorial">
+              <span className="auth-hero-eyebrow">The ReadIt platform</span>
+              <h2>A quiet library for readers and writers.</h2>
+              <p>Discover books, keep your shelves and progress in sync, and release your own work.</p>
+            </div>
+            <div className="auth-mac-preview" aria-hidden="true">
+              <div className="auth-mac-preview-cover">R</div>
+              <div>
+                <strong>ReadIt Library</strong>
+                <span>Shelves, notes, reviews and progress</span>
+              </div>
+            </div>
+            <div className="auth-hero-foot">
+              <span>ReadIt Editions</span>
+              <span>macOS</span>
+            </div>
+          </div>
+          <div className="auth-mac-pane">
+            <div className="auth-form-slot">{children}</div>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  // Windows, Linux and the web fallback share the split foundation, while
+  // platform.css gives each its own chrome, surfaces, radii and typography.
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#0b0f17] text-slate-100">
-      <div className="relative mx-auto flex min-h-screen w-full max-w-[1600px]">
-        <aside className="relative hidden w-[48%] max-w-[760px] shrink-0 overflow-hidden border-r border-white/[0.08] bg-[#101724] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                "linear-gradient(155deg, rgba(30, 58, 138, 0.16) 0%, rgba(16, 23, 36, 0) 42%), linear-gradient(180deg, #111b2c 0%, #0d1420 100%)",
-            }}
-          />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-px bg-white/[0.06]" />
-
-          <Link
-            href="/"
-            className="relative z-10 inline-flex items-center gap-3 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-          >
-            <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-white p-1.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.8)] ring-1 ring-white/20">
-              <Image src="/readit-logo-v2.png" alt="" width={32} height={32} className="h-full w-full object-contain" />
-            </span>
-            <span className="flex flex-col">
-              <span className="text-lg font-semibold tracking-tight text-white">ReadIt</span>
-              <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate-400">
-                Reading &amp; publishing
-              </span>
-            </span>
-          </Link>
-
-          <div className="relative z-10 my-10 max-w-xl">
-            <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-blue-400/60" />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-400">
-                The ReadIt platform
-              </span>
-            </div>
-            <h2 className="mt-6 font-serif text-[2.5rem] font-semibold leading-[1.12] tracking-tight text-white xl:text-[3.25rem]">
-              A focused home for reading and publishing.
-            </h2>
-            <p className="mt-5 max-w-lg text-[15px] leading-7 text-slate-300">
-              Browse community-published books, build your personal library, and submit manuscripts through a clear
-              validation and final-review process.
-            </p>
-
-            <div className="mt-12 border-t border-white/[0.09]">
-              {[
-                {
-                  number: "01",
-                  title: "Catalog",
-                  detail: "Reader-published works and curated external editions.",
-                },
-                {
-                  number: "02",
-                  title: "Library",
-                  detail: "Shelves, reading progress, notes, and reviews in one place.",
-                },
-                {
-                  number: "03",
-                  title: "Publish",
-                  detail: "Format, review, and release your own manuscript.",
-                },
-              ].map((item) => (
-                <div
-                  key={item.number}
-                  className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 border-b border-white/[0.09] py-4"
-                >
-                  <span className="pt-0.5 text-[11px] font-semibold tracking-[0.12em] text-blue-300/80">
-                    {item.number}
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-white">{item.title}</h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-400">{item.detail}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+    <main className={`auth-shell auth-${platform} auth-split`}>
+      <div className="auth-split-inner">
+        <DesktopHero />
+        <section className="auth-form-pane">
+          <div className="auth-mobile-brand-row">
+            <AuthBrand compact />
+            <Link href="/fyp">Back to home</Link>
           </div>
-
-          <div className="relative z-10 flex items-center justify-between border-t border-white/[0.08] pt-5 text-[10px] font-medium uppercase tracking-[0.2em] text-slate-500">
-            <span>ReadIt Editions</span>
-            <span>Independent publishing</span>
-          </div>
-        </aside>
-
-        <section className="flex min-h-screen flex-1 items-center justify-center px-4 py-10 sm:px-8 lg:px-12">
-          <div className="w-full max-w-[29rem]">
-            <div className="mb-8 flex items-center justify-between lg:hidden">
-              <Link
-                href="/"
-                className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-              >
-                <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md bg-white p-1">
-                  <Image src="/readit-logo-v2.png" alt="" width={24} height={24} className="h-full w-full object-contain" />
-                </span>
-                <span className="text-lg font-semibold tracking-tight text-white">ReadIt</span>
-              </Link>
-              <Link href="/fyp" className="text-xs font-semibold text-slate-400 transition hover:text-white">
-                Back to home
-              </Link>
-            </div>
-
-            {children}
-          </div>
+          <div className="auth-form-slot">{children}</div>
+          <p className="auth-pane-foot">ReadIt for {platformLabel}</p>
         </section>
       </div>
     </main>

@@ -76,7 +76,7 @@ export default function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/75 px-4 py-6 backdrop-blur-sm"
+      className="readit-dialog-backdrop fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/75 px-4 py-6 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
@@ -87,12 +87,12 @@ export default function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#161d29] p-5 text-slate-100 shadow-[0_34px_90px_-24px_rgba(0,0,0,0.95)] sm:p-6"
+        className="readit-dialog w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#161d29] p-5 text-slate-100 shadow-[0_34px_90px_-24px_rgba(0,0,0,0.95)] sm:p-6"
       >
-        <div className="flex items-start gap-4">
+        <div className="readit-dialog-content flex items-start gap-4">
           <span
             aria-hidden="true"
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${
+            className={`readit-dialog-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${
               tone === "danger"
                 ? "border-rose-400/25 bg-rose-500/10 text-rose-300"
                 : "border-blue-400/25 bg-blue-500/10 text-blue-300"
@@ -120,13 +120,13 @@ export default function ConfirmDialog({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="readit-dialog-actions mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             ref={cancelRef}
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="readit-dialog-button is-secondary rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -134,7 +134,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={() => void onConfirm()}
             disabled={busy}
-            className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`readit-dialog-button is-primary${tone === "danger" ? " is-danger" : ""} rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
               tone === "danger"
                 ? "bg-rose-600 text-white shadow-[0_14px_34px_-14px_rgba(225,29,72,0.9)] hover:bg-rose-500"
                 : "bg-blue-600 text-white shadow-[0_10px_24px_-14px_rgba(37,99,235,0.65)] hover:bg-blue-500"

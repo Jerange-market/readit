@@ -90,13 +90,14 @@ export default function ToastHost() {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-0 z-[200] flex items-end justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4"
+      className="readit-toast-viewport pointer-events-none fixed inset-0 z-[200] flex items-end justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4"
     >
       {toast && styles && (
         <div
           key={toast.id}
           role={toast.tone === "error" ? "alert" : "status"}
-          className={`pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-2xl border px-4 py-3.5 backdrop-blur-xl [animation:readit-toast-in_180ms_cubic-bezier(0.2,0.9,0.2,1)] ${styles.box}`}
+          data-tone={toast.tone}
+          className={`readit-toast pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-2xl border px-4 py-3.5 backdrop-blur-xl [animation:readit-toast-in_180ms_cubic-bezier(0.2,0.9,0.2,1)] ${styles.box}`}
         >
           <div className="flex items-start gap-3">
             <span
@@ -136,7 +137,7 @@ export default function ToastHost() {
                     setToast(null);
                     action?.onClick();
                   }}
-                  className="mt-2.5 rounded-lg border border-white/10 bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
+                  className="readit-toast-action mt-2.5 rounded-lg border border-white/10 bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/[0.15]"
                 >
                   {toast.action.label}
                 </button>
@@ -146,7 +147,7 @@ export default function ToastHost() {
               type="button"
               onClick={() => setToast(null)}
               aria-label="Dismiss notification"
-              className={`-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${styles.close}`}
+              className={`readit-toast-close -mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${styles.close}`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <path d="M6 6l12 12M18 6 6 18" />
@@ -155,7 +156,7 @@ export default function ToastHost() {
           </div>
           <span
             aria-hidden="true"
-            className={`absolute bottom-0 left-0 h-0.5 w-full origin-left ${styles.progress}`}
+            className={`readit-toast-progress absolute bottom-0 left-0 h-0.5 w-full origin-left ${styles.progress}`}
             style={{ animation: `readit-toast-progress ${toast.durationMs}ms linear forwards` }}
           />
         </div>

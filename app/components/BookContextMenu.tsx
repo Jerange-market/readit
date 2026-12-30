@@ -206,7 +206,7 @@ export default function BookContextMenu({
       onKeyDown={handleMenuKeyDown}
       onContextMenu={(event) => event.preventDefault()}
       style={{ left: position.left, top: position.top }}
-      className="fixed z-[120] w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#161d29]/95 p-1.5 text-slate-100 shadow-[0_28px_70px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+      className="readit-context-menu fixed z-[120] w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#161d29]/95 p-1.5 text-slate-100 shadow-[0_28px_70px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
     >
       <div className="border-b border-white/[0.08] px-2.5 pb-2 pt-1.5">
         <p className="truncate text-sm font-bold text-white">{title}</p>
@@ -229,7 +229,7 @@ export default function BookContextMenu({
                 onClose();
                 void item.onSelect();
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70 disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`readit-context-item flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70 disabled:cursor-not-allowed disabled:opacity-45 ${
                 item.tone === "danger"
                   ? "text-rose-200 hover:bg-rose-500/15 hover:text-rose-100 focus:bg-rose-500/15"
                   : "text-slate-200 hover:bg-white/[0.08] hover:text-white focus:bg-white/[0.08] focus:text-white"

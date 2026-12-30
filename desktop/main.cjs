@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, BrowserWindow, Menu, shell, ipcMain, session } = require("electron");
+const { app, BrowserWindow, Menu, shell, ipcMain, session, dialog, nativeTheme } = require("electron");
 
 const APP_NAME = "ReadIt";
 const DEFAULT_APP_URL = "https://readit-swart.vercel.app";
@@ -91,79 +91,214 @@ async function loadApp() {
   }
 }
 
+function sendMenuAction(action) {
+  if (!action || typeof action !== "object") return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.webContents.send("readit:menu-action", action);
+  if (!mainWindow.isVisible()) mainWindow.show();
+  mainWindow.focus();
+}
+
+function navigateAction(label, pathName, accelerator) {
+  return {
+    label,
+    accelerator,
+    click: () => sendMenuAction({ type: "navigate", path: pathName }),
+  };
+}
+
+function reloadAppAction() {
+  showingOfflinePage = false;
+  void loadApp();
+}
+
+function showAboutDialog() {
+  const options = {
+    type: "info",
+    title: `About ${APP_NAME}`,
+    message: `${APP_NAME} ${app.getVersion()}`,
+    detail: `Read books and discover stories from ReadIt creators.\n\nPlatform: ${platformUserAgentLabel()}\nCopyright © 2026 ReadIt`,
+    buttons: ["OK"],
+    defaultId: 0,
+    noLink: true,
+  };
+  if (mainWindow) void dialog.showMessageBox(mainWindow, options);
+  else void dialog.showMessageBox(options);
+}
+
 function buildMenu() {
   const isMac = process.platform === "darwin";
+  const isWindows = process.platform === "win32";
+  const mod = "CmdOrCtrl";
+
+  const appMenu = isMac
+    ? [{
+        label: APP_NAME,
+        submenu: [
+          { role: "about" },
+          { type: "separator" },
+          {
+            label: "Settings…",
+            accelerator: "Command+,",
+            click: () => sendMenuAction({ type: "navigate", path: "/settings" }),
+          },
+          { type: "separator" },
+          { role: "services" },
+          { type: "separator" },
+          { role: "hide" },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit" },
+        ],
+      }]
+    : [];
+
+  const fileMenu = {
+    label: "File",
+    submenu: isMac
+      ? [
+          { role: "close" },
+          { type: "separator" },
+          navigateAction("New Story", "/studio", `${mod}+N`),
+          navigateAction("Publish a Book", "/upload", `${mod}+Shift+O`),
+        ]
+      : [
+          navigateAction("New Story", "/studio", `${mod}+N`),
+          navigateAction("Publish a Book", "/upload", `${mod}+Shift+O`),
+          { type: "separator" },
+          { role: "close" },
+          { role: "quit" },
+        ],
+  };
+
+  const editMenu = {
+    label: "Edit",
+    submenu: [
+      { role: "undo" },
+      { role: "redo" },
+      { type: "separator" },
+      { role: "cut" },
+      { role: "copy" },
+      { role: "paste" },
+      ...(isMac ? [{ role: "pasteAndMatchStyle" }] : [{ role: "delete" }]),
+      { role: "selectAll" },
+      ...(isMac
+        ? [
+            { type: "separator" },
+            {
+              label: "Speech",
+              submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }],
+            },
+          ]
+        : []),
+    ],
+  };
+
+  const viewMenu = {
+    label: "View",
+    submenu: [
+      {
+        label: "Reload App",
+        accelerator: `${mod}+R`,
+        click: reloadAppAction,
+      },
+      {
+        label: "Toggle Sidebar",
+        accelerator: `${mod}+B`,
+        click: () => sendMenuAction({ type: "toggle-sidebar" }),
+      },
+      { type: "separator" },
+      { role: "resetZoom" },
+      { role: "zoomIn" },
+      { role: "zoomOut" },
+      { type: "separator" },
+      { role: "togglefullscreen" },
+      ...(!app.isPackaged
+        ? [{ type: "separator" }, { role: "toggleDevTools" }]
+        : []),
+    ],
+  };
+
+  const navigateMenu = {
+    label: isMac ? "Navigate" : "Go",
+    submenu: [
+      {
+        label: "Back",
+        accelerator: isMac ? "Command+[" : isWindows ? "Alt+Left" : "Alt+Left",
+        click: () => sendMenuAction({ type: "back" }),
+      },
+      {
+        label: "Forward",
+        accelerator: isMac ? "Command+]" : "Alt+Right",
+        click: () => sendMenuAction({ type: "forward" }),
+      },
+      { type: "separator" },
+      navigateAction("Discover", "/fyp", `${mod}+1`),
+      navigateAction("Search", "/search", `${mod}+2`),
+      navigateAction("My Library", "/me", `${mod}+3`),
+      navigateAction("Writing Studio", "/studio", `${mod}+4`),
+      navigateAction("Notifications", "/notifications", `${mod}+5`),
+      navigateAction("Settings", "/settings", isMac ? undefined : `${mod}+,`),
+    ],
+  };
+
+  const windowMenu = {
+    label: "Window",
+    submenu: [
+      { role: "minimize" },
+      { role: "zoom" },
+      ...(isMac
+        ? [{ type: "separator" }, { role: "front" }]
+        : [{ label: "Close", role: "close" }]),
+    ],
+  };
+
+  const helpMenu = {
+    label: "Help",
+    submenu: [
+      {
+        label: "Check for Updates",
+        click: () => openExternal(config.updateUrl),
+      },
+      {
+        label: "Open ReadIt in Browser",
+        click: () => openExternal(config.appUrl),
+      },
+      { type: "separator" },
+      isMac
+        ? { label: "ReadIt Help", click: () => openExternal(config.appUrl) }
+        : { label: `About ${APP_NAME}`, click: showAboutDialog },
+    ],
+  };
+
   const template = [
-    ...(isMac
-      ? [{
-          label: APP_NAME,
-          submenu: [
-            { role: "about" },
-            { type: "separator" },
-            { role: "hide" },
-            { role: "hideOthers" },
-            { role: "unhide" },
-            { type: "separator" },
-            { role: "quit" },
-          ],
-        }]
-      : []),
-    {
-      label: "File",
-      submenu: isMac ? [{ role: "close" }] : [{ role: "quit" }],
-    },
-    {
-      label: "Edit",
-      submenu: [
-        { role: "undo" },
-        { role: "redo" },
-        { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
-      ],
-    },
-    {
-      label: "View",
-      submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    {
-      label: "Help",
-      submenu: [
-        {
-          label: "Check for Updates",
-          click: () => openExternal(config.updateUrl),
-        },
-        {
-          label: "Open ReadIt in Browser",
-          click: () => openExternal(config.appUrl),
-        },
-        ...(isMac ? [] : [{ type: "separator" }, { role: "about" }]),
-      ],
-    },
+    ...appMenu,
+    fileMenu,
+    editMenu,
+    viewMenu,
+    navigateMenu,
+    ...(isMac ? [windowMenu] : []),
+    helpMenu,
   ];
+
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 880,
-    minWidth: 980,
-    minHeight: 640,
+  const isMac = process.platform === "darwin";
+  const isWindows = process.platform === "win32";
+  const backgroundColor = isWindows ? "#111318" : isMac ? "#0a0c11" : "#0f1115";
+  const windowOptions = {
+    width: isWindows ? 1380 : 1320,
+    height: isWindows ? 900 : 860,
+    minWidth: isWindows ? 1000 : 960,
+    minHeight: isWindows ? 680 : 640,
     title: APP_NAME,
-    backgroundColor: "#0b0f17",
+    backgroundColor,
     show: false,
+    autoHideMenuBar: isWindows,
     icon: process.platform === "linux" ? path.join(__dirname, "build", "icon.png") : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -172,7 +307,21 @@ function createWindow() {
       sandbox: true,
       spellcheck: true,
     },
-  });
+  };
+
+  if (isWindows) {
+    windowOptions.titleBarStyle = "hidden";
+    windowOptions.titleBarOverlay = {
+      color: "#101419",
+      symbolColor: "#cbd5e1",
+      height: 40,
+    };
+  } else if (isMac) {
+    windowOptions.titleBarStyle = "hiddenInset";
+    windowOptions.trafficLightPosition = { x: 18, y: 16 };
+  }
+
+  mainWindow = new BrowserWindow(windowOptions);
 
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show();
@@ -207,6 +356,15 @@ function createWindow() {
 
   mainWindow.webContents.on("context-menu", (_event, params) => {
     const items = [];
+    if (params.misspelledWord) {
+      for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
+        items.push({
+          label: suggestion,
+          click: () => mainWindow?.webContents.replaceMisspelling(suggestion),
+        });
+      }
+      if (params.dictionarySuggestions.length > 0) items.push({ type: "separator" });
+    }
     if (params.isEditable) {
       items.push(
         { role: "cut", enabled: params.editFlags.canCut },
@@ -221,7 +379,7 @@ function createWindow() {
       const link = parseExternalUrl(params.linkURL);
       if (link) {
         if (items.length > 0) items.push({ type: "separator" });
-        items.push({ label: "Open link in browser", click: () => openExternal(link) });
+        items.push({ label: "Open Link in Browser", click: () => openExternal(link) });
       }
     }
     if (items.length > 0) {
@@ -235,6 +393,13 @@ function createWindow() {
 
   void loadApp();
 }
+
+ipcMain.on("readit:runtime-info", (event) => {
+  event.returnValue = {
+    version: app.getVersion(),
+    platform: process.platform,
+  };
+});
 
 ipcMain.handle("readit:open-external", (_event, url) => {
   openExternal(url);
@@ -255,10 +420,13 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    nativeTheme.themeSource = "dark";
     if (process.platform === "win32") app.setAppUserModelId("app.readit.desktop");
     app.setAboutPanelOptions({
       applicationName: APP_NAME,
+      applicationSubtitle: "Read books. Discover stories.",
       applicationVersion: app.getVersion(),
+      version: app.getVersion(),
       copyright: "Copyright © 2026 ReadIt",
     });
     app.userAgentFallback = `${app.userAgentFallback} ReadItApp/${app.getVersion()} ${platformUserAgentLabel()}`;

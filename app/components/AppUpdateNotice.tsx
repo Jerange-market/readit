@@ -134,7 +134,7 @@ export default function AppUpdateNotice() {
 
   return (
     <div
-      className="fixed inset-0 z-[160] flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-sm"
+      className="readit-update-backdrop fixed inset-0 z-[160] flex items-center justify-center bg-black/75 px-4 py-6 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) dismiss();
       }}
@@ -143,9 +143,9 @@ export default function AppUpdateNotice() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="readit-update-title"
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#111927] text-slate-100 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
+        className="readit-update-dialog w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#111927] text-slate-100 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
       >
-        <div className="border-b border-white/[0.08] px-6 py-5">
+        <div className="readit-update-head border-b border-white/[0.08] px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-blue-300">
@@ -173,7 +173,7 @@ export default function AppUpdateNotice() {
           </div>
         </div>
 
-        <div className="px-6 py-5">
+        <div className="readit-update-body px-6 py-5">
           {release.notes.trim() ? (
             <p className="whitespace-pre-line text-sm leading-6 text-slate-300">{release.notes}</p>
           ) : (
@@ -184,12 +184,12 @@ export default function AppUpdateNotice() {
             </p>
           )}
 
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="readit-update-actions mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             {!release.is_required && (
               <button
                 type="button"
                 onClick={dismiss}
-                className="rounded-xl border border-white/10 bg-white/[0.035] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+                className="readit-update-button is-secondary rounded-xl border border-white/10 bg-white/[0.035] px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
               >
                 Later
               </button>
@@ -198,7 +198,7 @@ export default function AppUpdateNotice() {
               ref={actionRef}
               type="button"
               onClick={startUpdate}
-              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+              className="readit-update-button is-primary rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
             >
               {isNative ? `Update to ${release.version}` : "Reload to update"}
             </button>

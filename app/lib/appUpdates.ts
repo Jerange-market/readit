@@ -31,6 +31,7 @@ declare global {
       platform?: string;
       openExternal: (url: string) => Promise<void>;
       retryLoad?: () => Promise<void>;
+      onMenuAction?: (callback: (action: { type?: string; path?: string }) => void) => () => void;
     };
   }
 }

@@ -8,6 +8,14 @@ import { supabase } from "../supabase";
 import VerifiedBadge from "./VerifiedBadge";
 import { isActiveReaderAccount } from "../lib/readerEligibility";
 import { friendlyErrorMessage, showErrorToast, showToast } from "../lib/toast";
+import { usePlatform } from "./platform/PlatformProvider";
+import { AndroidFypView, IosFypView } from "./platform/fyp/FypMobileViews";
+import { LinuxFypView, MacosFypView, WindowsFypView } from "./platform/fyp/FypDesktopViews";
+import type {
+  FypPlatformViewProps,
+  FypViewBook,
+  FypViewFilterOption,
+} from "./platform/fyp/FypViewShared";
 
 type FypBook = {
   id: string;
@@ -393,6 +401,7 @@ function EmptyFypState() {
 
 export default function FypDashboard() {
   const router = useRouter();
+  const { platform } = usePlatform();
   const [books, setBooks] = useState<FypBookEntry[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [shelves, setShelves] = useState<ShelfRow[]>([]);
@@ -651,6 +660,61 @@ export default function FypDashboard() {
           : filter === "read-aloud"
             ? "Narration available"
             : `Featured #${featured.rank}`;
+
+  const toViewBook = (book: FypBookEntry): FypViewBook => ({
+    id: book.id,
+    title: book.title,
+    subtitle: book.subtitle,
+    description: book.description,
+    author: authorDisplayName(book),
+    creatorName: creatorDisplayName(book),
+    username: book.creator?.username ?? null,
+    verified: Boolean(book.creator?.is_verified),
+    coverUrl: book.cover_url,
+    ratingAvg: Number(book.rating_avg ?? 0) || 0,
+    ratingCount: Number(book.rating_count ?? 0) || 0,
+    likeCount: Number(book.like_count ?? 0) || 0,
+    section: book.section,
+    rank: book.rank,
+    ttsAllowed: Boolean(book.tts_allowed),
+  });
+
+  if (platform !== "web") {
+    const viewFilters: FypViewFilterOption[] = FILTERS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      icon: item.icon as FypViewFilterOption["icon"],
+    }));
+    const viewProps: FypPlatformViewProps = {
+      filters: viewFilters,
+      filter,
+      featuredBadge,
+      featured: featured ? toViewBook(featured) : null,
+      feed: displayedFeed.map(toViewBook),
+      totalFeedCount: feedBooks.length,
+      showAll,
+      loading,
+      error,
+      savedIds: savedWorkIds,
+      savingId: savingBookId,
+      onFilter: (nextFilter) => {
+        setFilter(nextFilter);
+        setShowAll(false);
+      },
+      onToggleShowAll: () => setShowAll((current) => !current),
+      onAddToLibrary: (bookId) => {
+        const target = books.find((book) => book.id === bookId);
+        if (target) void addToLibrary(target);
+      },
+      onRetry: () => setReloadToken((value) => value + 1),
+    };
+
+    if (platform === "android") return <AndroidFypView {...viewProps} />;
+    if (platform === "ios") return <IosFypView {...viewProps} />;
+    if (platform === "windows") return <WindowsFypView {...viewProps} />;
+    if (platform === "macos") return <MacosFypView {...viewProps} />;
+    if (platform === "linux") return <LinuxFypView {...viewProps} />;
+  }
 
   return (
     <div className="relative min-h-screen bg-[#0b0f17] text-slate-100 selection:bg-blue-500/40">

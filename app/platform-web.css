@@ -1,0 +1,310 @@
+/* ==========================================================================
+   Web fallback — hosted browser presentation
+   A compact responsive header and drawer used when no native platform or
+   explicit preview platform is active. Existing page styling stays intact.
+   ========================================================================== */
+
+.platform-web {
+  background: #0b0f17;
+}
+
+.platform-web .platform-page-content.is-entering {
+  animation: platform-page-enter 220ms ease;
+}
+
+.web-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(10, 15, 23, 0.86);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.web-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 1440px;
+  height: 64px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.web-header .web-mobile-only {
+  display: none;
+}
+
+.web-header-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #cbd5e1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.web-header-icon:hover {
+  background: rgba(255, 255, 255, 0.075);
+  color: #fff;
+}
+
+.web-desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 10px;
+}
+
+.web-top-link {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  color: #a8b5c6;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.web-top-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.web-top-link.is-active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #dbeafe;
+}
+
+.web-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.platform-web .web-header .readit-notification-button {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.web-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #2a3b53;
+  color: #e0edff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.web-avatar-large {
+  width: 42px;
+  height: 42px;
+  font-size: 14px;
+}
+
+.web-header-login {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.web-drawer-layer {
+  justify-content: flex-start;
+}
+
+.web-drawer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(88vw, 360px);
+  height: 100%;
+  padding: 14px 12px calc(20px + var(--readit-safe-bottom));
+  overflow: hidden;
+  background: #111927;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.55);
+  animation: web-drawer-in 240ms ease;
+}
+
+@keyframes web-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+
+.web-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 4px 10px 8px;
+}
+
+.web-drawer-profile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 4px 4px 10px;
+  padding: 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.055);
+  color: inherit;
+  text-decoration: none;
+}
+
+.web-drawer-profile strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.web-drawer-profile small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #8f9eb2;
+}
+
+.web-drawer-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 4px;
+}
+
+.web-drawer-group {
+  margin-top: 14px;
+}
+
+.web-drawer-group h2 {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #7f92ab;
+}
+
+.web-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  color: #d3deeb;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 130ms ease;
+}
+
+.web-nav-link:hover {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.web-nav-link.is-active {
+  background: rgba(59, 130, 246, 0.16);
+  color: #fff;
+}
+
+.web-nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.web-drawer-signout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  margin-top: 18px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.platform-web .readit-notification-panel,
+html[data-readit-platform="web"] .readit-notification-panel {
+  position: fixed !important;
+  top: 72px !important;
+  right: max(16px, calc((100vw - 1440px) / 2 + 20px)) !important;
+  width: min(25rem, calc(100vw - 24px)) !important;
+}
+
+.auth-web {
+  background: #0b0f17;
+}
+
+.auth-web .auth-form-pane {
+  background: #0b0f17;
+}
+
+@media (max-width: 900px) {
+  .web-header .web-mobile-only {
+    display: inline-grid;
+  }
+
+  .web-desktop-nav {
+    display: none;
+  }
+
+  .web-header-inner {
+    height: 58px;
+    padding: 0 12px;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-drawer {
+    animation: none !important;
+  }
+}
